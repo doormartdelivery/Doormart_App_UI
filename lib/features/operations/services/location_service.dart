@@ -132,7 +132,15 @@ class LocationService {
       // CoreLocation and browser GPS can report this briefly while acquiring
       // a fix. Give the provider one more chance before showing an error.
       await Future<void>.delayed(const Duration(milliseconds: 1200));
-      return Geolocator.getCurrentPosition(locationSettings: settings);
+      try {
+        return await Geolocator.getCurrentPosition(locationSettings: settings);
+      } catch (_) {
+        if (!kIsWeb) {
+          final lastKnown = await Geolocator.getLastKnownPosition();
+          if (lastKnown != null) return lastKnown;
+        }
+        rethrow;
+      }
     }
   }
 
@@ -141,6 +149,80 @@ class LocationService {
     required double longitude,
   }) async =>
       (await reverseGeocode(latitude: latitude, longitude: longitude))?.address;
+
+  Future<({String line1, String area, String city, String state, String pincode})?>
+  reverseGeocodeParts({
+    required double latitude,
+    required double longitude,
+  }) async {
+    if (kIsWeb) {
+      final response = await http.get(
+        Uri.https('nominatim.openstreetmap.org', '/reverse', {
+          'format': 'jsonv2',
+          'lat': latitude.toString(),
+          'lon': longitude.toString(),
+          'zoom': '18',
+          'addressdetails': '1',
+        }),
+        headers: const {'Accept': 'application/json'},
+      );
+      if (response.statusCode != 200) return null;
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final address = data['display_name']?.toString().trim();
+      final raw = data['address'];
+      final parts = raw is Map
+          ? Map<String, dynamic>.from(raw)
+          : const <String, dynamic>{};
+      if (address == null || address.isEmpty) return null;
+      final line1Parts = [parts['house_number'], parts['road']]
+          .whereType<String>()
+          .map((part) => part.trim())
+          .where((part) => part.isNotEmpty)
+          .toSet()
+          .toList();
+      final areaParts = [
+        parts['neighbourhood'],
+        parts['suburb'],
+        parts['quarter'],
+        parts['residential'],
+      ]
+          .whereType<String>()
+          .map((part) => part.trim())
+          .where((part) => part.isNotEmpty)
+          .toSet()
+          .toList();
+      return (
+        line1: line1Parts.join(', '),
+        area: areaParts.join(', '),
+        city: (parts['city'] ?? parts['town'] ?? parts['village'] ?? '')
+            .toString(),
+        state: (parts['state'] ?? '').toString(),
+        pincode: (parts['postcode'] ?? '').toString(),
+      );
+    }
+
+    final placemarks = await Geocoding().placemarkFromCoordinates(
+      latitude,
+      longitude,
+    );
+    if (placemarks.isEmpty) return null;
+    final place = placemarks.first;
+    final line1Parts = [place.name, place.street]
+        .whereType<String>()
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty)
+        .toSet()
+        .toList();
+    final area = (place.subLocality ?? '').trim();
+    if (line1Parts.isEmpty && area.isEmpty) return null;
+    return (
+      line1: line1Parts.join(', '),
+      area: area,
+      city: (place.locality ?? place.subAdministrativeArea ?? '').trim(),
+      state: (place.administrativeArea ?? '').trim(),
+      pincode: (place.postalCode ?? '').trim(),
+    );
+  }
 
   Future<({String address, String city, String state, String pincode})?>
   reverseGeocode({required double latitude, required double longitude}) async {

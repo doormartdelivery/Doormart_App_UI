@@ -71,16 +71,17 @@ class _PaymentScreenState extends State<PaymentScreen>
 
   Future<void> _prepareCheckout() async {
     final state = context.read<AppState>();
-    final address = state.selectedAddress;
+    final address = state.selectedAddress ?? state.guestAddressModel();
     final addressText = address?.fullAddress ?? '';
+    final isGuest = state.token == null;
 
-    if (state.token == null) {
-      if (mounted) showToast(context, 'Please login first');
+    if (state.cart.isEmpty) {
+      if (mounted) showToast(context, 'Your cart is empty');
       if (mounted) Navigator.pop(context);
       return;
     }
-    if (state.cart.isEmpty) {
-      if (mounted) showToast(context, 'Your cart is empty');
+    if (isGuest && (state.guestDetails == null || address == null)) {
+      if (mounted) showToast(context, 'Please enter your delivery details first');
       if (mounted) Navigator.pop(context);
       return;
     }
@@ -94,39 +95,81 @@ class _PaymentScreenState extends State<PaymentScreen>
     });
 
     try {
-      final summary = await state.loadCheckoutSummary(address: address);
+      final summary = await state.loadCheckoutSummary(
+        address: address,
+        guestDetailsOverride: isGuest ? state.guestDetails : null,
+      );
       final checkoutTotal =
           (summary['total'] as num?)?.toDouble() ?? state.total;
       final checkoutDeliveryFee =
           (summary['deliveryFee'] as num?)?.toDouble() ?? state.deliveryFee;
       final checkoutGstPercent =
           (summary['gstPercent'] as num?)?.toDouble() ?? state.gstPercent;
-      final data = await _paymentService.createCashfreeOrder(
-        amountInPaise: (checkoutTotal * 100).round(),
-        token: state.token!,
-        receipt: 'dm_${DateTime.now().millisecondsSinceEpoch}',
-        email: state.user?.email,
-        contact: state.user?.phone,
-        address: addressText,
-        products: state.cart.map((line) => line.toOrderJson()).toList(),
-        deliveryFee: checkoutDeliveryFee,
-        gstPercent: checkoutGstPercent,
-        useProductTax: state.usesProductTax,
-        distanceKm: state.cartDistanceKm(address),
-        deliveryAddress: address == null
-            ? null
-            : {
-                'line1': address.line1,
-                'area': address.area,
-                'landmark': address.landmark,
-                'city': address.city,
-                'state': address.state,
-                'pincode': address.pincode,
-                'label': address.label,
-                'fullAddress': address.fullAddress,
-                ...address.toLocationJson(),
-              },
-      );
+      final Map<String, dynamic> data;
+      if (isGuest) {
+        final guestToken = await state.ensureGuestToken();
+        final guestDetails = state.guestDetails!;
+        final guestProducts =
+            state.cart.map((line) => line.toGuestOrderJson()).toList();
+        final checkoutId = await state.getOrCreateGuestCheckoutId(
+          products: guestProducts,
+          details: guestDetails,
+        );
+        data = await _paymentService.createGuestCashfreeOrder(
+          guestToken: guestToken,
+          body: {
+            'products': guestProducts,
+            'deliveryFee': checkoutDeliveryFee,
+            'gstPercent': checkoutGstPercent,
+            'useProductTax': state.usesProductTax,
+            if (state.cartDistanceKm(address) != null)
+              'distanceKm': state.cartDistanceKm(address),
+            'address': {
+              'line1': address!.line1,
+              'area': address.area,
+              'landmark': address.landmark,
+              'city': address.city,
+              'state': address.state,
+              'pincode': address.pincode,
+              'label': address.label,
+              'fullAddress': address.fullAddress,
+              ...address.toLocationJson(),
+            },
+            'instructions':
+                (guestDetails['deliveryInstructions'] ?? '').toString().trim(),
+            'guestDetails': guestDetails,
+            'checkoutId': checkoutId,
+            if (kReleaseMode) 'environment': 'production',
+          },
+        );
+      } else {
+        data = await _paymentService.createCashfreeOrder(
+          amountInPaise: (checkoutTotal * 100).round(),
+          token: state.token!,
+          receipt: 'dm_${DateTime.now().millisecondsSinceEpoch}',
+          email: state.user?.email,
+          contact: state.user?.phone,
+          address: addressText,
+          products: state.cart.map((line) => line.toOrderJson()).toList(),
+          deliveryFee: checkoutDeliveryFee,
+          gstPercent: checkoutGstPercent,
+          useProductTax: state.usesProductTax,
+          distanceKm: state.cartDistanceKm(address),
+          deliveryAddress: address == null
+              ? null
+              : {
+                  'line1': address.line1,
+                  'area': address.area,
+                  'landmark': address.landmark,
+                  'city': address.city,
+                  'state': address.state,
+                  'pincode': address.pincode,
+                  'label': address.label,
+                  'fullAddress': address.fullAddress,
+                  ...address.toLocationJson(),
+                },
+        );
+      }
 
       _orderId = _readString(data, const ['orderId', 'order_id']);
       _paymentSessionId = _readString(data, const [
@@ -270,24 +313,27 @@ class _PaymentScreenState extends State<PaymentScreen>
 
     final state = context.read<AppState>();
     final token = state.token;
-    final address = state.selectedAddress;
-    if (token == null || token.isEmpty) {
-      if (mounted) {
-        setState(() => _processingPayment = false);
-        showToast(context, 'Please login again to verify payment');
-      }
-      return;
-    }
+    final isGuest = token == null || token.isEmpty;
+    final address = state.selectedAddress ?? state.guestAddressModel();
 
     setState(() {
       _verifyingPayment = true;
     });
 
     try {
-      final data = await _paymentService.verifyCashfreeOrder(
-        token: token,
-        orderId: orderId,
-      );
+      final Map<String, dynamic> data;
+      if (isGuest) {
+        final guestToken = await state.ensureGuestToken();
+        data = await _paymentService.verifyGuestCashfreeOrder(
+          guestToken: guestToken,
+          orderId: orderId,
+        );
+      } else {
+        data = await _paymentService.verifyCashfreeOrder(
+          token: token,
+          orderId: orderId,
+        );
+      }
       final status = _readString(data, const [
         'orderStatus',
         'order_status',
@@ -295,14 +341,20 @@ class _PaymentScreenState extends State<PaymentScreen>
       ]).toUpperCase();
 
       if (status == 'PAID') {
-        if (address == null) {
-          throw StateError('Please select a delivery address');
+        if (isGuest) {
+          final guestPhone =
+              (state.guestDetails?['phone'] ?? '').toString();
+          await state.completeGuestCashfreeCheckout(data, phone: guestPhone);
+        } else {
+          if (address == null) {
+            throw StateError('Please select a delivery address');
+          }
+          await state.checkout(
+            address: address,
+            paymentMethod: 'cashfree',
+            paymentId: orderId,
+          );
         }
-        await state.checkout(
-          address: address,
-          paymentMethod: 'cashfree',
-          paymentId: orderId,
-        );
         if (!mounted) return;
         Navigator.pushReplacementNamed(context, OrderSuccessScreen.routeName);
         return;

@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants.dart';
 import '../../providers/app_state.dart';
 import '../../widgets/bottom_nav_bar.dart';
+import '../../widgets/toast_widget.dart';
 import 'login_screen.dart';
 import 'address_screen.dart';
 import 'help_support_screen.dart';
@@ -320,7 +321,20 @@ class _HeroCard extends StatelessWidget {
                         label: signedIn ? 'Refresh' : 'Login',
                         filled: true,
                         onTap: signedIn
-                            ? () => context.read<AppState>().refreshProfile()
+                            ? () async {
+                                final state = context.read<AppState>();
+                                try {
+                                  await state.bootstrap();
+                                  if (state.signedIn) {
+                                    await state.loadCart();
+                                  }
+                                  if (!context.mounted) return;
+                                  showToast(context, 'App refreshed');
+                                } catch (e) {
+                                  if (!context.mounted) return;
+                                  showToast(context, 'Refresh failed: $e');
+                                }
+                              }
                             : () => Navigator.pushNamed(
                                 context,
                                 LoginScreen.routeName,

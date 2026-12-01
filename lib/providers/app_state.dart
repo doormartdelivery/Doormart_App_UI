@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -94,6 +95,33 @@ class CartLine {
     'unit': selectedUnit,
     'discountCost': unitMrp,
   };
+
+  Map<String, dynamic> toGuestOrderJson() => {
+    'productId': product.id,
+    'quantity': quantity,
+    if (selectedUnit.isNotEmpty) 'unit': selectedUnit,
+  };
+
+  Map<String, dynamic> toStorageJson() => {
+    'product': product.toJson(),
+    'quantity': quantity,
+    if (unit != null) 'unit': unit,
+    if (price != null) 'price': price,
+    if (discountCost != null) 'discountCost': discountCost,
+    if (stock != null) 'stock': stock,
+  };
+
+  factory CartLine.fromStorageJson(Map<String, dynamic> json) {
+    final productJson = json['product'] as Map<String, dynamic>? ?? const {};
+    return CartLine(
+      product: ProductModel.fromJson(productJson),
+      quantity: (json['quantity'] as num?)?.toInt() ?? 1,
+      unit: json['unit'] as String?,
+      price: (json['price'] as num?)?.toDouble(),
+      discountCost: (json['discountCost'] as num?)?.toDouble(),
+      stock: (json['stock'] as num?)?.toInt(),
+    );
+  }
 }
 
 class AppState extends ChangeNotifier {
@@ -143,6 +171,10 @@ class AppState extends ChangeNotifier {
       nearbyVendorsLoading || _nearbyVendorLoadedAt == null;
 
   final List<CartLine> cart = [];
+  String? guestToken;
+  Map<String, dynamic>? guestDetails;
+  List<Map<String, dynamic>> guestOrderRefs = [];
+  bool get isGuest => token == null;
   int _cartMutationToken = 0;
   int dashboardRefreshTick = 0;
   double deliveryChargeAmount = 35;
@@ -509,12 +541,22 @@ class AppState extends ChangeNotifier {
     try {
       token = await _sessionService.getToken();
       user = await _sessionService.getSavedUser();
+      guestToken = await _sessionService.getOrCreateGuestToken();
+      guestDetails = await _sessionService.getGuestDetails();
+      guestOrderRefs = await _sessionService.getGuestOrders();
       await Future.wait([
         loadProducts(),
         loadCategories(),
         loadBanners(),
         loadCheckoutSettings(),
       ]);
+      if (token == null) {
+        await Future.wait([
+          _loadGuestCart(),
+          _loadGuestFavorites(),
+        ]);
+        unawaited(loadNearbyVendorIds());
+      }
       if (token != null && user?.role == UserRoles.user) {
         await _restoreSession();
         await loadReviewedProductKeys();
@@ -925,6 +967,9 @@ class AppState extends ChangeNotifier {
     if (token != null) {
       await _sessionService.saveSession(token: token!, user: user!);
     }
+    if (token != null && user?.role == UserRoles.user) {
+      await _mergeGuestCartAndWishlist();
+    }
     notifyListeners();
     _connectSocket();
     try {
@@ -1113,6 +1158,7 @@ class AppState extends ChangeNotifier {
   Future<void> _loadPostAuthData() async {
     final role = user?.role;
     if (role == UserRoles.user) {
+      await _mergeGuestCartAndWishlist();
       await Future.wait([
         _safeCall(loadCart),
         _safeCall(loadAddresses),
@@ -1457,11 +1503,14 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> toggleFavorite(ProductModel product) async {
-    if (token == null) throw StateError('Please login first');
     final wasFavorite = isFavorite(product);
     final snapshot = List<ProductModel>.from(favorites);
     _setFavoriteState(product, !wasFavorite);
     notifyListeners();
+    if (token == null) {
+      await _persistGuestWishlist();
+      return;
+    }
     final sw = Stopwatch()..start();
     try {
       if (wasFavorite) {
@@ -1486,10 +1535,13 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> removeFavorite(String productId) async {
-    if (token == null) throw StateError('Please login first');
     final snapshot = List<ProductModel>.from(favorites);
     favorites.removeWhere((item) => item.id == productId);
     notifyListeners();
+    if (token == null) {
+      await _persistGuestWishlist();
+      return;
+    }
     try {
       await apiService.delete('/wishlist/remove/$productId', token: token);
     } catch (e) {
@@ -1898,12 +1950,6 @@ class AppState extends ChangeNotifier {
   }
 
   Future<ReorderCartResult> addOrderToCart(OrderModel order) async {
-    if (token == null) {
-      error = 'Please login first';
-      notifyListeners();
-      return const ReorderCartResult(addedCount: 0, skippedCount: 0);
-    }
-
     final items = <({ProductModel product, int quantity})>[];
     for (var i = 0; i < order.products.length; i++) {
       final product = order.products[i];
@@ -1942,6 +1988,11 @@ class AppState extends ChangeNotifier {
     }
     error = null;
     notifyListeners();
+
+    if (token == null) {
+      await _persistGuestCart();
+      return ReorderCartResult(addedCount: items.length, skippedCount: 0);
+    }
 
     var addedCount = 0;
     var skippedCount = 0;
@@ -1988,12 +2039,6 @@ class AppState extends ChangeNotifier {
   }
 
   Future<bool> removeCartItem(ProductModel product, {String? unit}) async {
-    if (token == null) {
-      error = 'Please login first';
-      notifyListeners();
-      return false;
-    }
-
     final selectedUnit = (unit ?? product.unit).trim();
     final current = cart.firstWhere(
       (line) => line.key == '${product.id}::${selectedUnit.toLowerCase()}',
@@ -2006,6 +2051,11 @@ class AppState extends ChangeNotifier {
     _setCartQuantity(product, 0, unit: selectedUnit);
     error = null;
     notifyListeners();
+
+    if (token == null) {
+      await _persistGuestCart();
+      return true;
+    }
 
     unawaited(
       _syncCartMutation(
@@ -2025,12 +2075,6 @@ class AppState extends ChangeNotifier {
     required String fromUnit,
     required String toUnit,
   }) async {
-    if (token == null) {
-      error = 'Please login first';
-      notifyListeners();
-      return false;
-    }
-
     final sourceUnit = fromUnit.trim();
     final targetUnit = toUnit.trim();
     if (sourceUnit.toLowerCase() == targetUnit.toLowerCase()) {
@@ -2073,6 +2117,11 @@ class AppState extends ChangeNotifier {
     );
     error = null;
     notifyListeners();
+
+    if (token == null) {
+      await _persistGuestCart();
+      return true;
+    }
 
     unawaited(
       _syncCartMutation(
@@ -2175,24 +2224,55 @@ class AppState extends ChangeNotifier {
 
   Future<Map<String, dynamic>> loadCheckoutSummary({
     AddressModel? address,
+    Map<String, dynamic>? guestDetailsOverride,
   }) async {
-    if (token == null) throw StateError('Please login first');
-    final data =
-        await apiService.post(
-              '/payments/checkout-summary',
-              token: token,
-              body: {
-                'products': cart.map((line) => line.toOrderJson()).toList(),
-                'deliveryFee': deliveryFee,
-                'gstPercent': gstPercent,
-                'useProductTax': usesProductTax,
-                if (cartDistanceKm(address) != null)
-                  'distanceKm': cartDistanceKm(address),
-                if (address != null)
-                  'address': _checkoutAddressPayload(address),
-              },
-            )
-            as Map<String, dynamic>;
+    final bool guestMode = token == null;
+    Map<String, dynamic> data;
+    if (guestMode) {
+      final activeGuestToken = await ensureGuestToken();
+      final activeGuestDetails =
+          guestDetailsOverride ?? guestDetails ?? const <String, dynamic>{};
+      final guestProducts = cart.map((line) => line.toGuestOrderJson()).toList();
+      final checkoutId = await getOrCreateGuestCheckoutId(
+        products: guestProducts,
+        details: activeGuestDetails,
+      );
+      data =
+          await apiService.post(
+                '/guest/checkout/summary',
+                headers: {'x-guest-checkout-token': activeGuestToken},
+                body: {
+                  'products': guestProducts,
+                  'deliveryFee': deliveryFee,
+                  'gstPercent': gstPercent,
+                  'useProductTax': usesProductTax,
+                  if (cartDistanceKm(address) != null)
+                    'distanceKm': cartDistanceKm(address),
+                  if (address != null)
+                    'address': _checkoutAddressPayload(address),
+                  'guestDetails': activeGuestDetails,
+                  'checkoutId': checkoutId,
+                },
+              )
+              as Map<String, dynamic>;
+    } else {
+      data =
+          await apiService.post(
+                '/payments/checkout-summary',
+                token: token,
+                body: {
+                  'products': cart.map((line) => line.toOrderJson()).toList(),
+                  'deliveryFee': deliveryFee,
+                  'gstPercent': gstPercent,
+                  'useProductTax': usesProductTax,
+                  if (cartDistanceKm(address) != null)
+                    'distanceKm': cartDistanceKm(address),
+                  if (address != null)
+                    'address': _checkoutAddressPayload(address),
+                },
+              )
+              as Map<String, dynamic>;
+    }
     if (data.containsKey('freeDeliveryThreshold')) {
       final t = _asDouble(data['freeDeliveryThreshold']);
       if (t > 0) freeDeliveryThreshold = t;
@@ -3565,11 +3645,6 @@ class AppState extends ChangeNotifier {
     double? discountCost,
     int? stock,
   }) async {
-    if (token == null) {
-      error = 'Please login first';
-      notifyListeners();
-      return false;
-    }
     if (!isProductNearUser(product)) {
       error = 'This product is not available near your location';
       notifyListeners();
@@ -3613,6 +3688,10 @@ class AppState extends ChangeNotifier {
     );
     error = null;
     notifyListeners();
+    if (token == null) {
+      await _persistGuestCart();
+      return true;
+    }
     unawaited(
       _syncCartMutation(
         mutationToken: mutationToken,
@@ -3637,11 +3716,6 @@ class AppState extends ChangeNotifier {
   }
 
   Future<bool> _syncDecrement(ProductModel product, {String? unit}) async {
-    if (token == null) {
-      error = 'Please login first';
-      notifyListeners();
-      return false;
-    }
     final selectedUnit = (unit ?? product.unit).trim();
     final current = cart.firstWhere(
       (line) => line.key == '${product.id}::${selectedUnit.toLowerCase()}',
@@ -3660,6 +3734,10 @@ class AppState extends ChangeNotifier {
     );
     error = null;
     notifyListeners();
+    if (token == null) {
+      await _persistGuestCart();
+      return true;
+    }
     unawaited(
       _syncCartMutation(
         mutationToken: mutationToken,
@@ -3688,17 +3766,16 @@ class AppState extends ChangeNotifier {
   }
 
   Future<bool> _syncClearCart() async {
-    if (token == null) {
-      error = 'Please login first';
-      notifyListeners();
-      return false;
-    }
     final snapshot = _cloneCart();
     final mutationToken = _nextCartMutationToken();
     cart.clear();
     checkoutSummary = null;
     error = null;
     notifyListeners();
+    if (token == null) {
+      await _persistGuestCart();
+      return true;
+    }
     unawaited(
       _syncCartMutation(
         mutationToken: mutationToken,
@@ -3709,5 +3786,269 @@ class AppState extends ChangeNotifier {
       ),
     );
     return true;
+  }
+
+  String normalizeGuestPhone(String value) {
+    final digits = value.replaceAll(RegExp(r'\D'), '');
+    if (digits.length > 10) {
+      return digits.substring(digits.length - 10);
+    }
+    return digits;
+  }
+
+  Future<String> ensureGuestToken() async {
+    final existing = guestToken?.trim();
+    if (existing != null && existing.length >= 24) return existing;
+    final created = await _sessionService.getOrCreateGuestToken();
+    guestToken = created;
+    return created;
+  }
+
+  Future<void> saveGuestDetails(Map<String, dynamic> details) async {
+    guestDetails = Map<String, dynamic>.from(details);
+    await _sessionService.saveGuestDetails(guestDetails!);
+    notifyListeners();
+  }
+
+  AddressModel? guestAddressModel() {
+    final addr = guestDetails?['address'];
+    if (addr is! Map<String, dynamic>) return null;
+    final loc = addr['location'];
+    double? lat = (addr['latitude'] as num?)?.toDouble();
+    double? lng = (addr['longitude'] as num?)?.toDouble();
+    if (loc is Map<String, dynamic>) {
+      lat ??= (loc['latitude'] as num?)?.toDouble();
+      lng ??= (loc['longitude'] as num?)?.toDouble();
+    }
+    return AddressModel(
+      id: 'guest',
+      label: (addr['label'] ?? 'Home').toString(),
+      line1: (addr['line1'] ?? '').toString(),
+      area: (addr['area'] ?? '').toString(),
+      landmark: (addr['landmark'] ?? '').toString(),
+      city: (addr['city'] ?? '').toString(),
+      state: (addr['state'] ?? '').toString(),
+      pincode: (addr['pincode'] ?? '').toString(),
+      latitude: lat,
+      longitude: lng,
+    );
+  }
+
+  String makeGuestCheckoutId({
+    required List<Map<String, dynamic>> products,
+    required Map<String, dynamic> details,
+  }) {
+    final addr = details['address'] is Map<String, dynamic>
+        ? details['address'] as Map<String, dynamic>
+        : const <String, dynamic>{};
+    final seed = jsonEncode({
+      'products': products,
+      'phone': normalizeGuestPhone((details['phone'] ?? '').toString()),
+      'pincode': (addr['pincode'] ?? '').toString().trim(),
+      'line1': (addr['line1'] ?? '').toString().trim(),
+    });
+    var hash = 2166136261;
+    for (var i = 0; i < seed.length; i++) {
+      hash ^= seed.codeUnitAt(i);
+      hash = (hash * 16777619) & 0xFFFFFFFF;
+    }
+    return 'chk_${hash.toRadixString(36)}';
+  }
+
+  Future<String> getOrCreateGuestCheckoutId({
+    required List<Map<String, dynamic>> products,
+    required Map<String, dynamic> details,
+  }) async {
+    final computed = makeGuestCheckoutId(products: products, details: details);
+    await _sessionService.saveGuestCheckoutId(computed);
+    return computed;
+  }
+
+  Future<void> _persistGuestCart() async {
+    final raw = cart.map((line) => line.toStorageJson()).toList();
+    await _sessionService.saveGuestCartRaw(raw);
+  }
+
+  Future<void> _loadGuestCart() async {
+    final raw = await _sessionService.getGuestCartRaw();
+    if (raw.isEmpty) return;
+    cart
+      ..clear()
+      ..addAll(raw.map(CartLine.fromStorageJson));
+    notifyListeners();
+  }
+
+  Future<void> _persistGuestWishlist() async {
+    final ids = favorites
+        .map((product) => product.id.trim())
+        .where((id) => id.isNotEmpty)
+        .toList();
+    await _sessionService.saveGuestWishlistIds(ids);
+  }
+
+  Future<void> _loadGuestFavorites() async {
+    final ids = await _sessionService.getGuestWishlistIds();
+    if (ids.isEmpty) return;
+    final idSet = ids.toSet();
+    favorites = products.where((p) => idSet.contains(p.id)).toList();
+    notifyListeners();
+  }
+
+  Future<void> _mergeGuestCartAndWishlist() async {
+    if (token == null) return;
+    final guestCartRaw = await _sessionService.getGuestCartRaw();
+    if (guestCartRaw.isNotEmpty) {
+      final guestLines = guestCartRaw.map(CartLine.fromStorageJson).toList();
+      for (final line in guestLines) {
+        if (line.product.id.trim().isEmpty) continue;
+        try {
+          await apiService.post(
+            '/cart/add',
+            token: token,
+            body: {
+              'productId': line.product.id,
+              'quantity': line.quantity,
+              if (line.selectedUnit.isNotEmpty) 'unit': line.selectedUnit,
+            },
+          );
+        } catch (e) {
+          debugPrint('Guest cart merge item skipped: $e');
+        }
+      }
+      await _sessionService.clearGuestCart();
+    }
+
+    final guestWishlistIds = await _sessionService.getGuestWishlistIds();
+    if (guestWishlistIds.isNotEmpty) {
+      var allMerged = true;
+      for (final productId in guestWishlistIds) {
+        try {
+          await apiService.post(
+            '/wishlist/add',
+            token: token,
+            body: {'productId': productId},
+          );
+        } catch (e) {
+          allMerged = false;
+          debugPrint('Guest wishlist merge item skipped: $e');
+        }
+      }
+      if (allMerged) {
+        await _sessionService.clearGuestWishlist();
+      }
+    }
+  }
+
+  Future<OrderModel> checkoutGuestCod({
+    required Map<String, dynamic> guestDetailsData,
+    required AddressModel address,
+    String? instructions,
+  }) async {
+    final activeGuestToken = await ensureGuestToken();
+    await saveGuestDetails(guestDetailsData);
+    final guestProducts = cart.map((line) => line.toGuestOrderJson()).toList();
+    final checkoutId = await getOrCreateGuestCheckoutId(
+      products: guestProducts,
+      details: guestDetailsData,
+    );
+    final resolvedDeliveryFee =
+        (checkoutSummary?['deliveryFee'] as num?)?.toDouble() ?? deliveryFee;
+    final data = await apiService.post(
+      '/guest/payments/cod',
+      headers: {'x-guest-checkout-token': activeGuestToken},
+      body: {
+        'products': guestProducts,
+        'deliveryFee': resolvedDeliveryFee,
+        'gstPercent': gstPercent,
+        'useProductTax': usesProductTax,
+        if (cartDistanceKm(address) != null)
+          'distanceKm': cartDistanceKm(address),
+        'address': _checkoutAddressPayload(address),
+        'instructions': (instructions ?? '').trim(),
+        'guestDetails': guestDetailsData,
+        'checkoutId': checkoutId,
+      },
+    );
+    final createdOrders = _extractCreatedOrders(data);
+    if (createdOrders.isEmpty) {
+      throw StateError('Guest COD order creation failed');
+    }
+    final phone = normalizeGuestPhone(
+      (guestDetailsData['phone'] ?? '').toString(),
+    );
+    for (final order in createdOrders) {
+      await _sessionService.saveGuestOrder(
+        id: order.id,
+        phone: phone,
+        orderNumber: order.orderNumber,
+        createdAt: order.createdAt.toIso8601String(),
+      );
+    }
+    guestOrderRefs = await _sessionService.getGuestOrders();
+    lastCheckoutOrders = List<OrderModel>.unmodifiable(createdOrders);
+    await clearCart();
+    await _sessionService.clearGuestCheckoutId();
+    notifyListeners();
+    return createdOrders.first;
+  }
+
+  Future<OrderModel> completeGuestCashfreeCheckout(
+    Map<String, dynamic> verifyData, {
+    required String phone,
+  }) async {
+    final createdOrders = _extractCreatedOrders(verifyData);
+    if (createdOrders.isEmpty) {
+      throw StateError('Guest order verification returned no order');
+    }
+    final normalizedPhone = normalizeGuestPhone(phone);
+    for (final order in createdOrders) {
+      await _sessionService.saveGuestOrder(
+        id: order.id,
+        phone: normalizedPhone,
+        orderNumber: order.orderNumber,
+        createdAt: order.createdAt.toIso8601String(),
+      );
+    }
+    guestOrderRefs = await _sessionService.getGuestOrders();
+    lastCheckoutOrders = List<OrderModel>.unmodifiable(createdOrders);
+    await clearCart();
+    await _sessionService.clearGuestCheckoutId();
+    notifyListeners();
+    return createdOrders.first;
+  }
+
+  Future<Map<String, dynamic>> fetchGuestOrder({
+    required String orderId,
+    required String phone,
+  }) async {
+    final activeGuestToken = await ensureGuestToken();
+    final normalizedPhone = normalizeGuestPhone(phone);
+    final encodedId = Uri.encodeComponent(orderId.trim());
+    final encodedPhone = Uri.encodeComponent(normalizedPhone);
+    final data = await apiService.get(
+      '/guest/orders/$encodedId?phone=$encodedPhone',
+      headers: {'x-guest-checkout-token': activeGuestToken},
+    );
+    return data as Map<String, dynamic>;
+  }
+
+  Future<List<Map<String, dynamic>>> loadGuestOrdersList({
+    String? phone,
+  }) async {
+    guestOrderRefs = await _sessionService.getGuestOrders();
+    if (guestOrderRefs.isEmpty) return const [];
+    final results = <Map<String, dynamic>>[];
+    for (final ref in guestOrderRefs) {
+      final id = (ref['id'] ?? '').toString().trim();
+      final refPhone = normalizeGuestPhone(
+        (phone ?? ref['phone'] ?? guestDetails?['phone'] ?? '').toString(),
+      );
+      if (id.isEmpty || refPhone.length != 10) continue;
+      try {
+        final orderData = await fetchGuestOrder(orderId: id, phone: refPhone);
+        results.add(orderData);
+      } catch (_) {}
+    }
+    return results;
   }
 }

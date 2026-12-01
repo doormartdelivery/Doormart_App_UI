@@ -1,11 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:geocoding/geocoding.dart';
 import 'package:provider/provider.dart';
 
+import '../../features/operations/services/location_service.dart';
 import '../../models/address_model.dart';
 import '../../providers/app_state.dart';
 import '../../widgets/toast_widget.dart';
 import 'add_edit_address_screen.dart';
+import 'login_screen.dart';
 import 'payment_screen.dart';
 import 'order_success_screen.dart';
 
@@ -37,6 +42,247 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   bool _processingCod = false;
   Future<Map<String, dynamic>>? _summaryFuture;
 
+  final _guestNameCtrl = TextEditingController();
+  final _guestPhoneCtrl = TextEditingController();
+  final _guestEmailCtrl = TextEditingController();
+  final _guestLine1Ctrl = TextEditingController();
+  final _guestAreaCtrl = TextEditingController();
+  final _guestLandmarkCtrl = TextEditingController();
+  final _guestCityCtrl = TextEditingController();
+  final _guestStateCtrl = TextEditingController();
+  final _guestPincodeCtrl = TextEditingController();
+  final _guestInstructionsCtrl = TextEditingController();
+  final _summarySectionKey = GlobalKey();
+  double? _guestLat;
+  double? _guestLng;
+  bool _locatingGuest = false;
+  String? _locationNotice;
+
+  @override
+  void dispose() {
+    _guestNameCtrl.dispose();
+    _guestPhoneCtrl.dispose();
+    _guestEmailCtrl.dispose();
+    _guestLine1Ctrl.dispose();
+    _guestAreaCtrl.dispose();
+    _guestLandmarkCtrl.dispose();
+    _guestCityCtrl.dispose();
+    _guestStateCtrl.dispose();
+    _guestPincodeCtrl.dispose();
+    _guestInstructionsCtrl.dispose();
+    super.dispose();
+  }
+
+  void _hydrateGuestForm(AppState state) {
+    final details = state.guestDetails;
+    if (details == null) return;
+    _guestNameCtrl.text = (details['name'] ?? '').toString();
+    _guestPhoneCtrl.text = (details['phone'] ?? '').toString();
+    _guestEmailCtrl.text = (details['email'] ?? '').toString();
+    _guestInstructionsCtrl.text =
+        (details['deliveryInstructions'] ?? '').toString();
+    final addr = details['address'];
+    if (addr is Map<String, dynamic>) {
+      _guestLine1Ctrl.text = (addr['line1'] ?? '').toString();
+      _guestAreaCtrl.text = (addr['area'] ?? '').toString();
+      _guestLandmarkCtrl.text = (addr['landmark'] ?? '').toString();
+      _guestCityCtrl.text = (addr['city'] ?? '').toString();
+      _guestStateCtrl.text = (addr['state'] ?? '').toString();
+      _guestPincodeCtrl.text = (addr['pincode'] ?? '').toString();
+      _guestLat = (addr['latitude'] as num?)?.toDouble();
+      _guestLng = (addr['longitude'] as num?)?.toDouble();
+      final loc = addr['location'];
+      if (loc is Map<String, dynamic>) {
+        _guestLat ??= (loc['latitude'] as num?)?.toDouble();
+        _guestLng ??= (loc['longitude'] as num?)?.toDouble();
+      }
+    }
+  }
+
+  String _digits10(String value) {
+    final digits = value.replaceAll(RegExp(r'\D'), '');
+    return digits.length > 10 ? digits.substring(digits.length - 10) : digits;
+  }
+
+  bool _isGuestDetailsValid() {
+    if (_guestNameCtrl.text.trim().length < 2) return false;
+    if (_digits10(_guestPhoneCtrl.text).length != 10) return false;
+    final email = _guestEmailCtrl.text.trim();
+    if (email.isNotEmpty &&
+        !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+      return false;
+    }
+    if (_guestLine1Ctrl.text.trim().isEmpty) return false;
+    if (_guestCityCtrl.text.trim().isEmpty) return false;
+    if (!RegExp(r'^\d{6}$').hasMatch(_guestPincodeCtrl.text.trim())) {
+      return false;
+    }
+    return true;
+  }
+
+  Map<String, dynamic> _buildGuestDetailsPayload() {
+    final addressMap = <String, dynamic>{
+      'label': 'Home',
+      'line1': _guestLine1Ctrl.text.trim(),
+      'area': _guestAreaCtrl.text.trim(),
+      'landmark': _guestLandmarkCtrl.text.trim(),
+      'city': _guestCityCtrl.text.trim(),
+      'state': _guestStateCtrl.text.trim(),
+      'pincode': _guestPincodeCtrl.text.trim(),
+      if (_guestLat != null && _guestLng != null) ...{
+        'latitude': _guestLat,
+        'longitude': _guestLng,
+        'location': {'latitude': _guestLat, 'longitude': _guestLng},
+      },
+    };
+    return {
+      'name': _guestNameCtrl.text.trim(),
+      'phone': _digits10(_guestPhoneCtrl.text),
+      'email': _guestEmailCtrl.text.trim(),
+      'deliveryInstructions': _guestInstructionsCtrl.text.trim(),
+      'address': addressMap,
+    };
+  }
+
+  Future<void> _useCurrentLocationForGuest() async {
+    if (_locatingGuest) return;
+    setState(() {
+      _locatingGuest = true;
+      _locationNotice = null;
+    });
+    try {
+      final locationService = LocationService();
+      ({double latitude, double longitude})? location;
+      try {
+        location = await locationService.currentLocation();
+      } catch (e) {
+        location = await locationService.cachedNearbyLocation();
+        if (location == null) rethrow;
+      }
+      final details = await locationService.reverseGeocodeParts(
+        latitude: location.latitude,
+        longitude: location.longitude,
+      );
+      if (!mounted) return;
+      setState(() {
+        _locationNotice = null;
+        _guestLat = location!.latitude;
+        _guestLng = location.longitude;
+        if (details != null) {
+          if (details.line1.trim().isNotEmpty) {
+            _guestLine1Ctrl.text = details.line1.trim();
+          }
+          if (details.area.trim().isNotEmpty) {
+            _guestAreaCtrl.text = details.area.trim();
+          }
+          if (details.city.trim().isNotEmpty) {
+            _guestCityCtrl.text = details.city.trim();
+          }
+          if (details.state.trim().isNotEmpty) {
+            _guestStateCtrl.text = details.state.trim();
+          }
+          if (details.pincode.trim().isNotEmpty) {
+            _guestPincodeCtrl.text = details.pincode.trim();
+          }
+        }
+      });
+      showToast(
+        context,
+        details == null
+            ? 'Location captured. Please complete the address fields.'
+            : 'Address filled from your current location.',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final error = e.toString().toLowerCase();
+      final String message;
+      if (error.contains('disabled')) {
+        message =
+            'Please turn on Location Services (GPS) on your device and try again, or enter your address manually below.';
+      } else if (error.contains('permission') || error.contains('denied')) {
+        message =
+            'Location permission is off. Please allow location access in your browser or device settings, or enter your address manually below.';
+      } else if (error.contains('position update is unavailable') ||
+          error.contains('location unknown') ||
+          error.contains('kclerrorlocationunknown') ||
+          error.contains('timeout')) {
+        message =
+            'Please turn on Location Services (and Wi-Fi/GPS) for your device or browser and try again, or enter your address manually below.';
+      } else {
+        message =
+            'Please turn on Location Services to auto-fill your address, or enter your address manually below.';
+      }
+      setState(() => _locationNotice = message);
+      showToast(context, message);
+    } finally {
+      if (mounted) setState(() => _locatingGuest = false);
+    }
+  }
+
+  Future<AddressModel?> _saveAndRefreshGuestSummary(AppState state) async {
+    if (!_isGuestDetailsValid()) {
+      showToast(
+        context,
+        'Enter name, 10-digit mobile, address line 1, city, and 6-digit pincode.',
+      );
+      return null;
+    }
+    if (_guestLat == null || _guestLng == null) {
+      try {
+        final query = [
+          _guestLine1Ctrl.text.trim(),
+          _guestAreaCtrl.text.trim(),
+          _guestCityCtrl.text.trim(),
+          _guestStateCtrl.text.trim(),
+          _guestPincodeCtrl.text.trim(),
+        ].where((e) => e.isNotEmpty).join(', ');
+        final locations = await Geocoding().locationFromAddress(query);
+        if (locations.isNotEmpty) {
+          _guestLat = locations.first.latitude;
+          _guestLng = locations.first.longitude;
+        }
+      } catch (_) {}
+    }
+    final payload = _buildGuestDetailsPayload();
+    await state.saveGuestDetails(payload);
+    final addr = state.guestAddressModel();
+    state.selectedAddress = addr;
+    state.checkoutSummary = null;
+    final future = state.loadCheckoutSummary(
+      address: addr,
+      guestDetailsOverride: payload,
+    );
+    if (mounted) {
+      setState(() {
+        _summaryFuture = future;
+      });
+    }
+    try {
+      await future;
+    } catch (e) {
+      if (mounted) {
+        showToast(context, 'Could not fetch server summary: $e');
+      }
+      return addr;
+    }
+    if (!mounted) return addr;
+    showToast(context, 'Delivery summary updated');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx = _summarySectionKey.currentContext;
+      if (ctx != null) {
+        unawaited(
+          Scrollable.ensureVisible(
+            ctx,
+            duration: const Duration(milliseconds: 350),
+            curve: Curves.easeOutCubic,
+          ),
+        );
+      }
+    });
+    return addr;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -51,6 +297,24 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       if (!mounted) return;
       await state.loadCheckoutSettings();
       if (!mounted) return;
+      if (state.isGuest) {
+        _hydrateGuestForm(state);
+        final guestAddr = state.guestAddressModel();
+        state.selectedAddress = guestAddr;
+        state.checkoutSummary = null;
+        if (_isGuestDetailsValid() && guestAddr != null) {
+          _summaryFuture = state.loadCheckoutSummary(
+            address: guestAddr,
+            guestDetailsOverride: _buildGuestDetailsPayload(),
+          );
+          try {
+            final summary = await _summaryFuture;
+            if (mounted) state.checkoutSummary = summary;
+          } catch (_) {}
+        }
+        if (mounted) setState(() {});
+        return;
+      }
       await state.loadAddresses();
       if (!mounted) return;
       _selectedAddressId = state.selectedAddress?.id;
@@ -89,11 +353,24 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   // ── COD order ─────────────────────────────────────────────────────────────
   Future<void> _placeCodOrder(
     AppState state,
-    AddressModel selectedAddress,
+    AddressModel? selectedAddress,
   ) async {
     setState(() => _processingCod = true);
     try {
-      await state.checkout(address: selectedAddress, paymentMethod: 'cod');
+      if (state.isGuest) {
+        final guestAddress = await _saveAndRefreshGuestSummary(state);
+        if (guestAddress == null) return;
+        await state.checkoutGuestCod(
+          guestDetailsData: _buildGuestDetailsPayload(),
+          address: guestAddress,
+          instructions: _guestInstructionsCtrl.text.trim(),
+        );
+      } else {
+        if (selectedAddress == null) {
+          throw StateError('Please select a delivery address');
+        }
+        await state.checkout(address: selectedAddress, paymentMethod: 'cod');
+      }
       if (!mounted) return;
       HapticFeedback.mediumImpact();
       showToast(context, '✅ COD order placed!');
@@ -109,9 +386,15 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   // ── Cashfree — set address then navigate ───────────────────────────────────
   Future<void> _goToCashfree(
     AppState state,
-    AddressModel selectedAddress,
+    AddressModel? selectedAddress,
   ) async {
-    state.selectedAddress = selectedAddress;
+    if (state.isGuest) {
+      final guestAddress = await _saveAndRefreshGuestSummary(state);
+      if (guestAddress == null) return;
+      state.selectedAddress = guestAddress;
+    } else {
+      state.selectedAddress = selectedAddress;
+    }
     if (!mounted) return;
     await Navigator.pushNamed(context, PaymentScreen.routeName);
   }
@@ -142,12 +425,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           SafeArea(
             child: Consumer<AppState>(
               builder: (context, state, _) {
+                final isGuest = state.isGuest;
                 final addresses = state.savedAddresses;
-                final selectedAddress = _resolveAddress(state);
-                final canOrder =
-                    addresses.isNotEmpty &&
-                    state.cart.isNotEmpty &&
-                    selectedAddress != null;
+                final selectedAddress = isGuest
+                    ? (state.selectedAddress ?? state.guestAddressModel())
+                    : _resolveAddress(state);
+                final canOrder = isGuest
+                    ? (state.cart.isNotEmpty && _isGuestDetailsValid())
+                    : (addresses.isNotEmpty &&
+                        state.cart.isNotEmpty &&
+                        selectedAddress != null);
                 final vendorEntries = <String, String>{};
                 for (final line in state.cart) {
                   final vendorId = line.product.vendorId.trim().isEmpty
@@ -181,87 +468,134 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                             const _Entrance(index: 0, child: _HeroHeader()),
                             const SizedBox(height: 28),
 
-                            // ── Addresses ─────────────────────────────────
+                            // ── Addresses / Guest Details ─────────────────
                             _Entrance(
                               index: 1,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const _SectionLabel(
-                                    icon: Icons.place_rounded,
-                                    text: 'Delivery address',
-                                  ),
-                                  const SizedBox(height: 14),
-                                  const _LocationTipCard(),
-                                  const SizedBox(height: 14),
-                                  Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: _GlassOutlineButton(
-                                      icon: Icons.add_rounded,
-                                      label: 'Add New Address',
-                                      onTap: () =>
-                                          _openAddAddress(reselect: true),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 14),
-                                  if (addresses.isEmpty)
-                                    _InfoCard(
-                                      icon: Icons.location_off_rounded,
-                                      title: 'No saved addresses',
-                                      subtitle:
-                                          'Add an address now to continue checkout.',
-                                      actionLabel: 'Add address',
-                                      onAction: () => _openAddAddress(),
-                                    )
-                                  else
-                                    SizedBox(
-                                      height: 246,
-                                      child: ListView.separated(
-                                        clipBehavior: Clip.none,
-                                        physics: const BouncingScrollPhysics(),
-                                        scrollDirection: Axis.horizontal,
-                                        padding: const EdgeInsets.only(
-                                          top: 16,
-                                          bottom: 14,
-                                          right: 12,
-                                        ),
-                                        itemCount: addresses.length,
-                                        separatorBuilder: (_, _) =>
-                                            const SizedBox(width: 14),
-                                        itemBuilder: (_, i) {
-                                          final addr = addresses[i];
-                                          final sel =
-                                              _selectedAddressId == addr.id ||
-                                              (_selectedAddressId == null &&
-                                                  state.selectedAddress?.id ==
-                                                      addr.id);
-                                          return _AddressCard(
-                                            data: addr,
-                                            selected: sel,
-                                            onTap: () =>
-                                                _selectAddress(state, addr),
-                                          );
-                                        },
+                              child: isGuest
+                                  ? _GuestCheckoutDetailsSection(
+                                      nameCtrl: _guestNameCtrl,
+                                      phoneCtrl: _guestPhoneCtrl,
+                                      emailCtrl: _guestEmailCtrl,
+                                      line1Ctrl: _guestLine1Ctrl,
+                                      areaCtrl: _guestAreaCtrl,
+                                      landmarkCtrl: _guestLandmarkCtrl,
+                                      cityCtrl: _guestCityCtrl,
+                                      stateCtrl: _guestStateCtrl,
+                                      pincodeCtrl: _guestPincodeCtrl,
+                                      instructionsCtrl: _guestInstructionsCtrl,
+                                      locating: _locatingGuest,
+                                      hasLocation:
+                                          _guestLat != null && _guestLng != null,
+                                      locationNotice: _locationNotice,
+                                      onSignIn: () => Navigator.pushNamed(
+                                        context,
+                                        LoginScreen.routeName,
                                       ),
+                                      onUseLocation:
+                                          _useCurrentLocationForGuest,
+                                      onConfirmDetails: () =>
+                                          _saveAndRefreshGuestSummary(state),
+                                      onChanged: () => setState(() {}),
+                                    )
+                                  : Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        const _SectionLabel(
+                                          icon: Icons.place_rounded,
+                                          text: 'Delivery address',
+                                        ),
+                                        const SizedBox(height: 14),
+                                        const _LocationTipCard(),
+                                        const SizedBox(height: 14),
+                                        Align(
+                                          alignment: Alignment.centerLeft,
+                                          child: _GlassOutlineButton(
+                                            icon: Icons.add_rounded,
+                                            label: 'Add New Address',
+                                            onTap: () => _openAddAddress(
+                                              reselect: true,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 14),
+                                        if (addresses.isEmpty)
+                                          _InfoCard(
+                                            icon: Icons.location_off_rounded,
+                                            title: 'No saved addresses',
+                                            subtitle:
+                                                'Add an address now to continue checkout.',
+                                            actionLabel: 'Add address',
+                                            onAction: () => _openAddAddress(),
+                                          )
+                                        else
+                                          SizedBox(
+                                            height: 246,
+                                            child: ListView.separated(
+                                              clipBehavior: Clip.none,
+                                              physics:
+                                                  const BouncingScrollPhysics(),
+                                              scrollDirection: Axis.horizontal,
+                                              padding: const EdgeInsets.only(
+                                                top: 16,
+                                                bottom: 14,
+                                                right: 12,
+                                              ),
+                                              itemCount: addresses.length,
+                                              separatorBuilder: (_, _) =>
+                                                  const SizedBox(width: 14),
+                                              itemBuilder: (_, i) {
+                                                final addr = addresses[i];
+                                                final sel =
+                                                    _selectedAddressId ==
+                                                        addr.id ||
+                                                    (_selectedAddressId ==
+                                                            null &&
+                                                        state
+                                                                .selectedAddress
+                                                                ?.id ==
+                                                            addr.id);
+                                                return _AddressCard(
+                                                  data: addr,
+                                                  selected: sel,
+                                                  onTap: () => _selectAddress(
+                                                    state,
+                                                    addr,
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                          ),
+                                      ],
                                     ),
-                                ],
-                              ),
                             ),
 
                             const SizedBox(height: 22),
 
                             // ── Order summary card ─────────────────────────
-                            _Entrance(
-                              index: 2,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  FutureBuilder<Map<String, dynamic>>(
-                                    future:
-                                        _summaryFuture ??
-                                        state.loadCheckoutSummary(
-                                          address: selectedAddress,
-                                        ),
+                            KeyedSubtree(
+                              key: _summarySectionKey,
+                              child: _Entrance(
+                                index: 2,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (isGuest &&
+                                        state.guestDetails != null &&
+                                        selectedAddress != null) ...[
+                                      _GuestDeliverySummaryCard(
+                                        guestDetails: state.guestDetails!,
+                                        address: selectedAddress,
+                                      ),
+                                      const SizedBox(height: 14),
+                                    ],
+                                    FutureBuilder<Map<String, dynamic>>(
+                                    future: isGuest
+                                        ? _summaryFuture
+                                        : (_summaryFuture ??
+                                            state.loadCheckoutSummary(
+                                              address: selectedAddress,
+                                            )),
                                     builder: (context, snapshot) {
                                       // Do not fall back to AppState's last
                                       // response: it may belong to the previous
@@ -399,6 +733,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                   ),
                                 ],
                               ),
+                              ),
                             ),
 
                             if (hasMultiVendorCart) ...[
@@ -434,7 +769,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                     loadingLabel: 'Placing order...',
                                     enabled: canOrder,
                                     onTap: () =>
-                                        _placeCodOrder(state, selectedAddress!),
+                                        _placeCodOrder(state, selectedAddress),
                                   ),
                                   const SizedBox(height: 14),
                                   _Press3DButton(
@@ -448,7 +783,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                     loadingLabel: 'Opening payment...',
                                     enabled: canOrder,
                                     onTap: () =>
-                                        _goToCashfree(state, selectedAddress!),
+                                        _goToCashfree(state, selectedAddress),
                                   ),
                                   const SizedBox(height: 18),
                                   if (selectedAddress != null)
@@ -2275,6 +2610,452 @@ class _InfoCard extends StatelessWidget {
                   ),
                 ],
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GuestCheckoutDetailsSection extends StatelessWidget {
+  const _GuestCheckoutDetailsSection({
+    required this.nameCtrl,
+    required this.phoneCtrl,
+    required this.emailCtrl,
+    required this.line1Ctrl,
+    required this.areaCtrl,
+    required this.landmarkCtrl,
+    required this.cityCtrl,
+    required this.stateCtrl,
+    required this.pincodeCtrl,
+    required this.instructionsCtrl,
+    required this.locating,
+    required this.hasLocation,
+    this.locationNotice,
+    required this.onSignIn,
+    required this.onUseLocation,
+    required this.onConfirmDetails,
+    required this.onChanged,
+  });
+
+  final TextEditingController nameCtrl;
+  final TextEditingController phoneCtrl;
+  final TextEditingController emailCtrl;
+  final TextEditingController line1Ctrl;
+  final TextEditingController areaCtrl;
+  final TextEditingController landmarkCtrl;
+  final TextEditingController cityCtrl;
+  final TextEditingController stateCtrl;
+  final TextEditingController pincodeCtrl;
+  final TextEditingController instructionsCtrl;
+  final bool locating;
+  final bool hasLocation;
+  final String? locationNotice;
+  final VoidCallback onSignIn;
+  final VoidCallback onUseLocation;
+  final VoidCallback onConfirmDetails;
+  final VoidCallback onChanged;
+
+  InputDecoration _decoration(String label, {String? hint}) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      filled: true,
+      fillColor: Colors.white,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: _kBorder),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: _kBorder),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: _kOrange, width: 1.4),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _SectionLabel(
+          icon: Icons.person_pin_circle_rounded,
+          text: 'Guest delivery details',
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: _kOrangeLight,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: _kOrange.withValues(alpha: 0.25)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.login_rounded, size: 18, color: _kOrange),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'Already have an account?',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: _kInk,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: onSignIn,
+                    style: TextButton.styleFrom(
+                      foregroundColor: _kOrangeDeep,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    child: const Text(
+                      'Sign In',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              const _AccountPerkRow(
+                text: 'Saved delivery addresses & faster 1-tap checkout',
+              ),
+              const _AccountPerkRow(
+                text: 'Live delivery map tracking, order history & Buy Again',
+              ),
+              const _AccountPerkRow(
+                text: 'Coupons & promo discounts, push alerts & scheduled orders',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: _kBorder),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                onChanged: (_) => onChanged(),
+                textCapitalization: TextCapitalization.words,
+                decoration: _decoration('Full name *', hint: 'Enter your name'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: phoneCtrl,
+                onChanged: (_) => onChanged(),
+                keyboardType: TextInputType.phone,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                maxLength: 10,
+                decoration: _decoration(
+                  'Mobile number *',
+                  hint: '10-digit mobile number',
+                ).copyWith(counterText: ''),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: emailCtrl,
+                onChanged: (_) => onChanged(),
+                keyboardType: TextInputType.emailAddress,
+                decoration: _decoration(
+                  'Email (optional)',
+                  hint: 'For order confirmation email',
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: locating ? null : onUseLocation,
+                      icon: locating
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.my_location_rounded, size: 18),
+                      label: Text(
+                        locating
+                            ? 'Detecting...'
+                            : (hasLocation
+                                  ? 'Location detected'
+                                  : 'Use current location'),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: hasLocation ? _kGreen : _kOrange,
+                        side: BorderSide(
+                          color: hasLocation ? _kGreen : _kOrange,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (locationNotice != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF8EB),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: const Color(0xFFF59E0B).withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.location_off_rounded,
+                        size: 16,
+                        color: Color(0xFFB45309),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          locationNotice!,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF92400E),
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              TextField(
+                controller: line1Ctrl,
+                onChanged: (_) => onChanged(),
+                decoration: _decoration(
+                  'House / Flat / Street *',
+                  hint: 'Address line 1',
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: areaCtrl,
+                      onChanged: (_) => onChanged(),
+                      decoration: _decoration('Area / Locality'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: landmarkCtrl,
+                      onChanged: (_) => onChanged(),
+                      decoration: _decoration('Landmark'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: cityCtrl,
+                      onChanged: (_) => onChanged(),
+                      decoration: _decoration('City *'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: pincodeCtrl,
+                      onChanged: (_) => onChanged(),
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      maxLength: 6,
+                      decoration: _decoration('Pincode *').copyWith(
+                        counterText: '',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: stateCtrl,
+                onChanged: (_) => onChanged(),
+                decoration: _decoration('State'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: instructionsCtrl,
+                onChanged: (_) => onChanged(),
+                maxLines: 2,
+                decoration: _decoration(
+                  'Delivery instructions (optional)',
+                  hint: 'Gate code, call on arrival, etc.',
+                ),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: onConfirmDetails,
+                  icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
+                  label: const Text('Update Delivery Summary'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _kInk2,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _GuestDeliverySummaryCard extends StatelessWidget {
+  const _GuestDeliverySummaryCard({
+    required this.guestDetails,
+    required this.address,
+  });
+
+  final Map<String, dynamic> guestDetails;
+  final AddressModel address;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = (guestDetails['name'] ?? '').toString().trim();
+    final phone = (guestDetails['phone'] ?? '').toString().trim();
+    final email = (guestDetails['email'] ?? '').toString().trim();
+    final instructions = (guestDetails['deliveryInstructions'] ?? '')
+        .toString()
+        .trim();
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _kBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: const [
+              Icon(Icons.local_shipping_outlined, size: 18, color: _kOrange),
+              SizedBox(width: 8),
+              Text(
+                'Delivering to',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: _kTextDark,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (name.isNotEmpty || phone.isNotEmpty)
+            Text(
+              [name, phone].where((e) => e.isNotEmpty).join(' · '),
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: _kInk,
+              ),
+            ),
+          if (email.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              email,
+              style: const TextStyle(fontSize: 12, color: _kTextMid),
+            ),
+          ],
+          const SizedBox(height: 6),
+          Text(
+            address.fullAddress,
+            style: const TextStyle(
+              fontSize: 13,
+              color: Color(0xFF4A4A5A),
+              height: 1.35,
+            ),
+          ),
+          if (instructions.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Note: $instructions',
+              style: const TextStyle(
+                fontSize: 12,
+                color: _kTextMid,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _AccountPerkRow extends StatelessWidget {
+  const _AccountPerkRow({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 2),
+            child: Icon(
+              Icons.check_circle_rounded,
+              size: 13,
+              color: _kOrangeDeep,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                fontSize: 12,
+                color: Color(0xFF4A4A5A),
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
         ],

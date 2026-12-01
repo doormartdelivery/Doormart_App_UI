@@ -12,10 +12,17 @@ class ApiService {
   final String baseUrl;
   static const Duration _requestTimeout = Duration(seconds: 15);
 
-  Future<dynamic> get(String path, {String? token}) async {
+  Future<dynamic> get(
+    String path, {
+    String? token,
+    Map<String, String>? headers,
+  }) async {
     try {
       final response = await http
-          .get(Uri.parse('$baseUrl$path'), headers: _headers(token))
+          .get(
+            Uri.parse('$baseUrl$path'),
+            headers: _headers(token, extraHeaders: headers),
+          )
           .timeout(_requestTimeout);
       return _decode(response);
     } on TimeoutException {
@@ -30,12 +37,13 @@ class ApiService {
     String path, {
     Map<String, dynamic>? body,
     String? token,
+    Map<String, String>? headers,
   }) async {
     try {
       final response = await http
           .post(
             Uri.parse('$baseUrl$path'),
-            headers: _headers(token),
+            headers: _headers(token, extraHeaders: headers),
             body: jsonEncode(body ?? {}),
           )
           .timeout(_requestTimeout);
@@ -145,9 +153,13 @@ class ApiService {
     return _decode(response);
   }
 
-  Map<String, String> _headers(String? token) => {
+  Map<String, String> _headers(
+    String? token, {
+    Map<String, String>? extraHeaders,
+  }) => {
     'Content-Type': 'application/json',
     if (token != null) 'Authorization': 'Bearer $token',
+    if (extraHeaders != null) ...extraHeaders,
   };
 
   dynamic _decode(http.Response response) {

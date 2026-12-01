@@ -27,7 +27,9 @@ class NotificationScreen extends StatelessWidget {
       body: SafeArea(
         child: Consumer<AppState>(
           builder: (context, state, _) {
-            final future = state.notificationsForRole(UserRoles.user);
+            final future = state.isGuest
+                ? Future.value(const <dynamic>[])
+                : state.notificationsForRole(UserRoles.user);
             return FutureBuilder<List<dynamic>>(
               future: future,
               builder: (context, snapshot) {

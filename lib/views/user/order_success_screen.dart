@@ -5,6 +5,8 @@ import '../../core/utils/network_image_url.dart';
 import '../../models/order_model.dart';
 import '../../models/product_model.dart';
 import '../../providers/app_state.dart';
+import '../user/login_screen.dart';
+import '../user/my_orders_screen.dart';
 import '../user/user_home_screen.dart';
 
 class OrderSuccessScreen extends StatelessWidget {
@@ -203,6 +205,77 @@ class OrderSuccessScreen extends StatelessWidget {
                       ),
                     ),
                   ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.pushNamedAndRemoveUntil(
+                          context,
+                          MyOrdersScreen.routeName,
+                          (route) =>
+                              route.settings.name == UserHomeScreen.routeName,
+                        );
+                      },
+                      icon: const Icon(Icons.local_shipping_outlined),
+                      label: const Text(
+                        'Track My Order',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFFE8541A),
+                        side: const BorderSide(color: Color(0xFFE8541A)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (state.isGuest) ...[
+                    const SizedBox(height: 16),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF5F0),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: const Color(0xFFE8541A).withValues(alpha: 0.25),
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          const Text(
+                            'Create an account to manage your orders and enjoy a faster checkout next time.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Color(0xFF4A4A5A),
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          TextButton(
+                            onPressed: () => Navigator.pushNamed(
+                              context,
+                              LoginScreen.routeName,
+                            ),
+                            child: const Text(
+                              'Create an account',
+                              style: TextStyle(
+                                color: Color(0xFFE8541A),
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
 
                   const SizedBox(height: 16),
 

@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,6 +21,12 @@ class SessionService {
   static const _emailKey = 'user_email';
   static const _roleKey = 'user_role';
   static const _reviewedProductKeysPrefix = 'reviewed_product_keys';
+  static const _guestTokenKey = 'doormart_guest_token';
+  static const _guestCartKey = 'doormart_guest_cart';
+  static const _guestWishlistKey = 'doormart_guest_wishlist';
+  static const _guestDetailsKey = 'doormart_guest_details';
+  static const _guestOrdersKey = 'doormart_guest_orders';
+  static const _guestCheckoutIdKey = 'doormart_guest_checkout_id';
 
   final FlutterSecureStorage _secureStorage;
   SharedPreferences? _prefs;
@@ -103,5 +112,142 @@ class SessionService {
   String _reviewedProductKeysScopedKey(String? userId) {
     final scope = (userId ?? '').trim().isEmpty ? 'guest' : userId!.trim();
     return '${_reviewedProductKeysPrefix}_$scope';
+  }
+
+  Future<String> getOrCreateGuestToken() async {
+    final prefs = await _sharedPrefs;
+    final existing = prefs.getString(_guestTokenKey)?.trim();
+    if (existing != null && existing.length >= 24) {
+      return existing;
+    }
+    final rng = Random.secure();
+    final bytes = List<int>.generate(32, (_) => rng.nextInt(256));
+    final created = bytes
+        .map((b) => b.toRadixString(16).padLeft(2, '0'))
+        .join();
+    await prefs.setString(_guestTokenKey, created);
+    return created;
+  }
+
+  Future<String?> getGuestToken() async {
+    final prefs = await _sharedPrefs;
+    final value = prefs.getString(_guestTokenKey)?.trim();
+    if (value == null || value.length < 24) return null;
+    return value;
+  }
+
+  Future<List<Map<String, dynamic>>> getGuestCartRaw() async {
+    final prefs = await _sharedPrefs;
+    final raw = prefs.getString(_guestCartKey);
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return decoded.whereType<Map<String, dynamic>>().toList();
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  Future<void> saveGuestCartRaw(List<Map<String, dynamic>> items) async {
+    final prefs = await _sharedPrefs;
+    if (items.isEmpty) {
+      await prefs.remove(_guestCartKey);
+      return;
+    }
+    await prefs.setString(_guestCartKey, jsonEncode(items));
+  }
+
+  Future<void> clearGuestCart() async {
+    final prefs = await _sharedPrefs;
+    await prefs.remove(_guestCartKey);
+  }
+
+  Future<List<String>> getGuestWishlistIds() async {
+    final prefs = await _sharedPrefs;
+    return prefs.getStringList(_guestWishlistKey) ?? const <String>[];
+  }
+
+  Future<void> saveGuestWishlistIds(List<String> ids) async {
+    final prefs = await _sharedPrefs;
+    if (ids.isEmpty) {
+      await prefs.remove(_guestWishlistKey);
+      return;
+    }
+    await prefs.setStringList(_guestWishlistKey, ids.toSet().toList());
+  }
+
+  Future<void> clearGuestWishlist() async {
+    final prefs = await _sharedPrefs;
+    await prefs.remove(_guestWishlistKey);
+  }
+
+  Future<Map<String, dynamic>?> getGuestDetails() async {
+    final prefs = await _sharedPrefs;
+    final raw = prefs.getString(_guestDetailsKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) return decoded;
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> saveGuestDetails(Map<String, dynamic> details) async {
+    final prefs = await _sharedPrefs;
+    await prefs.setString(_guestDetailsKey, jsonEncode(details));
+  }
+
+  Future<List<Map<String, dynamic>>> getGuestOrders() async {
+    final prefs = await _sharedPrefs;
+    final raw = prefs.getString(_guestOrdersKey);
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return decoded.whereType<Map<String, dynamic>>().toList();
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  Future<void> saveGuestOrder({
+    required String id,
+    required String phone,
+    String? orderNumber,
+    String? createdAt,
+  }) async {
+    final trimmedId = id.trim();
+    if (trimmedId.isEmpty) return;
+    final existing = await getGuestOrders();
+    final updated = <Map<String, dynamic>>[
+      {
+        'id': trimmedId,
+        'phone': phone.trim(),
+        if (orderNumber != null && orderNumber.isNotEmpty)
+          'orderNumber': orderNumber,
+        'createdAt': createdAt ?? DateTime.now().toIso8601String(),
+      },
+      ...existing.where((entry) => entry['id'] != trimmedId),
+    ];
+    final capped = updated.take(20).toList(growable: false);
+    final prefs = await _sharedPrefs;
+    await prefs.setString(_guestOrdersKey, jsonEncode(capped));
+  }
+
+  Future<String?> getGuestCheckoutId() async {
+    final prefs = await _sharedPrefs;
+    final value = prefs.getString(_guestCheckoutIdKey)?.trim();
+    return (value == null || value.isEmpty) ? null : value;
+  }
+
+  Future<void> saveGuestCheckoutId(String id) async {
+    final prefs = await _sharedPrefs;
+    await prefs.setString(_guestCheckoutIdKey, id);
+  }
+
+  Future<void> clearGuestCheckoutId() async {
+    final prefs = await _sharedPrefs;
+    await prefs.remove(_guestCheckoutIdKey);
   }
 }

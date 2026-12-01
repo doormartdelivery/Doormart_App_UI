@@ -75,4 +75,64 @@ class PaymentService {
         )
         as Map<String, dynamic>;
   }
+
+  Future<Map<String, dynamic>> createGuestCashfreeOrder({
+    required String guestToken,
+    required Map<String, dynamic> body,
+  }) async {
+    return await api.post(
+          '/guest/payments/cashfree/create-order',
+          headers: {'x-guest-checkout-token': guestToken},
+          body: body,
+        )
+        as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> guestCashfreeOrderStatus({
+    required String guestToken,
+    required String orderId,
+  }) async {
+    return await api.get(
+          '/guest/payments/cashfree/status/$orderId',
+          headers: {'x-guest-checkout-token': guestToken},
+        )
+        as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> verifyGuestCashfreeOrder({
+    required String guestToken,
+    required String orderId,
+  }) async {
+    return await api.get(
+          '/guest/payments/cashfree/verify-order/$orderId',
+          headers: {'x-guest-checkout-token': guestToken},
+        )
+        as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> placeGuestCodOrder({
+    required String guestToken,
+    required Map<String, dynamic> body,
+  }) async {
+    return await api.post(
+          '/guest/payments/cod',
+          headers: {'x-guest-checkout-token': guestToken},
+          body: body,
+        )
+        as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> getGuestOrder({
+    required String guestToken,
+    required String orderId,
+    required String phone,
+  }) async {
+    final encodedId = Uri.encodeComponent(orderId.trim());
+    final encodedPhone = Uri.encodeComponent(phone.trim());
+    return await api.get(
+          '/guest/orders/$encodedId?phone=$encodedPhone',
+          headers: {'x-guest-checkout-token': guestToken},
+        )
+        as Map<String, dynamic>;
+  }
 }

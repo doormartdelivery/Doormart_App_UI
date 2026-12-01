@@ -250,7 +250,11 @@ class _LoginScreenState extends State<LoginScreen>
   Future<void> _continueAsGuest() async {
     if (_loading) return;
     HapticFeedback.mediumImpact();
-    await context.read<AppState>().logout();
+    final state = context.read<AppState>();
+    if (state.signedIn) {
+      await state.logout();
+    }
+    await state.ensureGuestToken();
     if (!mounted) return;
     Navigator.of(
       context,

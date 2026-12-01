@@ -1069,7 +1069,6 @@ class _BottomBar extends StatelessWidget {
     final canCheckout =
         state.cart.isNotEmpty &&
         !state.nearbyVendorsLoading &&
-        !state.nearbyLocationUnavailable &&
         !state.hasUnavailableCartItems &&
         !state.hasClosedCartItems;
     final loadingCheckout =
@@ -1214,13 +1213,6 @@ class _BottomBar extends StatelessWidget {
                 showToast(context, 'Your cart is empty');
                 return;
               }
-              if (state.nearbyLocationUnavailable) {
-                showToast(
-                  context,
-                  'Turn on location and allow permission to checkout nearby items',
-                );
-                return;
-              }
               if (state.hasUnavailableCartItems) {
                 showToast(context, 'Remove unavailable items before checkout');
                 return;
@@ -1231,6 +1223,12 @@ class _BottomBar extends StatelessWidget {
                   'Remove items from closed stores before checkout',
                 );
                 return;
+              }
+              if (state.nearbyLocationUnavailable) {
+                showToast(
+                  context,
+                  'Location is off — please enter your delivery address at checkout.',
+                );
               }
               HapticFeedback.mediumImpact();
               await Navigator.pushNamed(context, CheckoutScreen.routeName);

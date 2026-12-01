@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/utils/network_image_url.dart';
@@ -36,22 +37,108 @@ class MyOrdersScreen extends StatefulWidget {
 
 class _MyOrdersScreenState extends State<MyOrdersScreen> {
   Timer? _refreshTimer;
+  List<Map<String, dynamic>> _guestOrders = const [];
+  bool _loadingGuestOrders = false;
+  String? _guestLookupError;
+  Map<String, dynamic>? _trackedGuestOrder;
+  final _guestOrderIdCtrl = TextEditingController();
+  final _guestPhoneCtrl = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final state = context.read<AppState>();
+      if (state.isGuest) {
+        _prefillGuestLookup(state);
+        _refreshGuestOrders();
+      }
       _refreshTimer?.cancel();
       _refreshTimer = Timer.periodic(const Duration(seconds: 6), (_) {
         if (!mounted) return;
-        context.read<AppState>().loadOrders();
+        final current = context.read<AppState>();
+        if (current.isGuest) {
+          _refreshGuestOrders(silent: true);
+        } else {
+          current.loadOrders();
+        }
       });
     });
+  }
+
+  void _prefillGuestLookup(AppState state) {
+    if (_guestOrderIdCtrl.text.isEmpty && state.guestOrderRefs.isNotEmpty) {
+      _guestOrderIdCtrl.text =
+          (state.guestOrderRefs.first['id'] ?? '').toString();
+    }
+    if (_guestPhoneCtrl.text.isEmpty) {
+      final phone = (state.guestDetails?['phone'] ??
+              (state.guestOrderRefs.isNotEmpty
+                  ? state.guestOrderRefs.first['phone']
+                  : '') ??
+              '')
+          .toString();
+      _guestPhoneCtrl.text = state.normalizeGuestPhone(phone);
+    }
+  }
+
+  Future<void> _refreshGuestOrders({bool silent = false}) async {
+    final state = context.read<AppState>();
+    if (!silent && mounted) {
+      setState(() => _loadingGuestOrders = true);
+    }
+    try {
+      final list = await state.loadGuestOrdersList();
+      if (mounted) {
+        setState(() {
+          _guestOrders = list;
+          _loadingGuestOrders = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loadingGuestOrders = false);
+    }
+  }
+
+  Future<void> _trackGuestOrder() async {
+    final state = context.read<AppState>();
+    final orderId = _guestOrderIdCtrl.text.trim();
+    final phone = state.normalizeGuestPhone(_guestPhoneCtrl.text);
+    if (orderId.isEmpty || phone.length != 10) {
+      setState(() {
+        _guestLookupError = 'Enter a valid Order ID and 10-digit mobile number.';
+      });
+      return;
+    }
+    setState(() {
+      _loadingGuestOrders = true;
+      _guestLookupError = null;
+    });
+    try {
+      final data = await state.fetchGuestOrder(orderId: orderId, phone: phone);
+      if (mounted) {
+        setState(() {
+          _trackedGuestOrder = data;
+          _loadingGuestOrders = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _guestLookupError =
+              'Order not found. Use the same device where you placed this order and enter the checkout mobile number.';
+          _loadingGuestOrders = false;
+        });
+      }
+    }
   }
 
   @override
   void dispose() {
     _refreshTimer?.cancel();
+    _guestOrderIdCtrl.dispose();
+    _guestPhoneCtrl.dispose();
     super.dispose();
   }
 
@@ -73,6 +160,20 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
       children: [
         Consumer<AppState>(
           builder: (context, state, _) {
+            if (state.isGuest) {
+              return _GuestOrdersSection(
+                orderIdCtrl: _guestOrderIdCtrl,
+                phoneCtrl: _guestPhoneCtrl,
+                loading: _loadingGuestOrders,
+                errorText: _guestLookupError,
+                trackedOrder: _trackedGuestOrder,
+                orders: _guestOrders,
+                onTrack: _trackGuestOrder,
+                onSelectOrder: (order) {
+                  setState(() => _trackedGuestOrder = order);
+                },
+              );
+            }
             final orders = state.orders;
             if (state.loading && orders.isEmpty) {
               return const LinearProgressIndicator();
@@ -2065,6 +2166,302 @@ class _StatusPill extends StatelessWidget {
           color: tone.fg,
           fontWeight: FontWeight.w800,
           fontSize: 10,
+        ),
+      ),
+    );
+  }
+}
+
+class _GuestOrdersSection extends StatelessWidget {
+  const _GuestOrdersSection({
+    required this.orderIdCtrl,
+    required this.phoneCtrl,
+    required this.loading,
+    required this.errorText,
+    required this.trackedOrder,
+    required this.orders,
+    required this.onTrack,
+    required this.onSelectOrder,
+  });
+
+  final TextEditingController orderIdCtrl;
+  final TextEditingController phoneCtrl;
+  final bool loading;
+  final String? errorText;
+  final Map<String, dynamic>? trackedOrder;
+  final List<Map<String, dynamic>> orders;
+  final VoidCallback onTrack;
+  final ValueChanged<Map<String, dynamic>> onSelectOrder;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFE5E7EB)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Track Guest Order',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: _kInk,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Enter your Order ID and the mobile number used at checkout.',
+                style: TextStyle(fontSize: 12, color: _kGrey),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: orderIdCtrl,
+                decoration: InputDecoration(
+                  labelText: 'Order ID',
+                  isDense: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: phoneCtrl,
+                keyboardType: TextInputType.phone,
+                maxLength: 10,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText: 'Mobile number',
+                  counterText: '',
+                  isDense: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              if (errorText != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  errorText!,
+                  style: const TextStyle(color: _kRed, fontSize: 12),
+                ),
+              ],
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: loading ? null : onTrack,
+                  icon: loading
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.search_rounded, size: 18),
+                  label: const Text('Track Order'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _kOrange,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (trackedOrder != null) ...[
+          const SizedBox(height: 18),
+          const _SectionHeader(title: 'Tracked Order', count: 1),
+          const SizedBox(height: 10),
+          _GuestOrderCard(data: trackedOrder!, expanded: true),
+        ],
+        const SizedBox(height: 20),
+        _SectionHeader(title: 'Recent Guest Orders', count: orders.length),
+        const SizedBox(height: 10),
+        if (loading && orders.isEmpty)
+          const LinearProgressIndicator()
+        else if (orders.isEmpty)
+          const _EmptyBox(
+            icon: Icons.receipt_long_rounded,
+            text: 'No guest orders found on this device yet',
+          )
+        else
+          for (final order in orders) ...[
+            _GuestOrderCard(
+              data: order,
+              expanded: false,
+              onTap: () => onSelectOrder(order),
+            ),
+            const SizedBox(height: 12),
+          ],
+      ],
+    );
+  }
+}
+
+class _GuestOrderCard extends StatelessWidget {
+  const _GuestOrderCard({
+    required this.data,
+    required this.expanded,
+    this.onTap,
+  });
+
+  final Map<String, dynamic> data;
+  final bool expanded;
+  final VoidCallback? onTap;
+
+  static const _steps = ['placed', 'confirmed', 'packed', 'shipped', 'delivered'];
+
+  @override
+  Widget build(BuildContext context) {
+    final orderNumber = (data['orderNumber'] ?? data['id'] ?? '').toString();
+    final status = (data['status'] ?? 'placed').toString().toLowerCase();
+    final total = (data['total'] as num?)?.toDouble() ?? 0;
+    final paymentMethod = (data['paymentMethod'] ?? 'Online').toString();
+    final paymentStatus = (data['paymentStatus'] ?? '').toString();
+    final deliveryOtp = (data['deliveryOtp'] ?? '').toString();
+    final items = (data['items'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+    final currentStep = _steps.indexOf(status);
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFE5E7EB)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    orderNumber,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: _kInk,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: status == 'delivered' ? _kGreenLight : _kOrangeLight,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    status.toUpperCase(),
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: status == 'delivered' ? _kGreen : _kOrange,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Total: ₹${total.toStringAsFixed(0)} · ${paymentMethod.toUpperCase()}${paymentStatus.isNotEmpty ? ' ($paymentStatus)' : ''}',
+              style: const TextStyle(fontSize: 13, color: _kGrey),
+            ),
+            if (deliveryOtp.isNotEmpty && status != 'delivered') ...[
+              const SizedBox(height: 6),
+              Text(
+                'Delivery OTP: $deliveryOtp',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: _kInk,
+                ),
+              ),
+            ],
+            if (expanded) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  for (var i = 0; i < _steps.length; i++) ...[
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Container(
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: i <= currentStep
+                                  ? _kOrange
+                                  : const Color(0xFFE5E7EB),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _steps[i],
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: i <= currentStep
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: i <= currentStep ? _kInk : _kGrey,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (i != _steps.length - 1) const SizedBox(width: 4),
+                  ],
+                ],
+              ),
+              if (items.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const Divider(),
+                const SizedBox(height: 6),
+                for (final item in items)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${item['name'] ?? 'Product'} × ${item['quantity'] ?? 1} (${item['unit'] ?? 'pcs'})',
+                            style: const TextStyle(fontSize: 13, color: _kInk),
+                          ),
+                        ),
+                        Text(
+                          '₹${(((item['price'] as num?)?.toDouble() ?? 0) * ((item['quantity'] as num?)?.toInt() ?? 1)).toStringAsFixed(0)}',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: _kInk,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ],
+          ],
         ),
       ),
     );
