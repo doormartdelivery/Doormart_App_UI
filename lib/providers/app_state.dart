@@ -1915,8 +1915,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> loadFavorites() async {
     if (token == null) {
-      favorites = [];
-      notifyListeners();
+      await _loadGuestFavorites();
       return;
     }
 
@@ -3807,6 +3806,15 @@ class AppState extends ChangeNotifier {
   Future<void> saveGuestDetails(Map<String, dynamic> details) async {
     guestDetails = Map<String, dynamic>.from(details);
     await _sessionService.saveGuestDetails(guestDetails!);
+    notifyListeners();
+  }
+
+  Future<void> clearGuestDetails() async {
+    guestDetails = null;
+    selectedAddress = null;
+    checkoutSummary = null;
+    await _sessionService.clearGuestDetails();
+    await _sessionService.clearGuestCheckoutId();
     notifyListeners();
   }
 

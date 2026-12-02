@@ -1,7 +1,9 @@
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:flutter/gestures.dart';
 
 import '../../core/utils/validators.dart';
 import '../../providers/app_state.dart';
@@ -9,17 +11,24 @@ import '../../widgets/toast_widget.dart';
 import 'forgot_password_screen.dart';
 import 'user_home_screen.dart';
 
+// ── Image assets (add these to assets/images/ and list them in pubspec.yaml) ──
+const _kBagAsset = 'assets/images/login_bag.png';
+const _kStoreAsset = 'assets/images/signup_store.png';
+
 // ── Palette ───────────────────────────────────────────────────────────────────
-const _kOrange = Color(0xFFE8541A);
-const _kOrangeDeep = Color(0xFFD44010);
+const _kOrange = Color(0xFFF26522);
+const _kOrangeDeep = Color(0xFFE04A12);
+const _kOrangeEdge = Color(0xFFB83B12);
 const _kOrangeLight = Color(0xFFFFF0EB);
-const _kBg = Color(0xFFF7F7F8);
-const _kCard = Colors.white;
-const _kTextDark = Color(0xFF1A1A2E);
-const _kTextMid = Color(0xFF8A8A9A);
-const _kBorder = Color(0xFFE5E5EA);
+const _kBg = Color(0xFFFFF4EC);
+const _kTextDark = Color(0xFF2B1308);
+const _kTextMid = Color(0xFF7A6F6A);
+const _kBorder = Color(0xFFE9E2DE);
+const _kEdge = Color(0xFFE6D8CF);
 const _kGreen = Color(0xFF22C55E);
 const _kRed = Color(0xFFEF4444);
+
+enum _LoginMode { password, otp }
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -31,14 +40,14 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen>
     with TickerProviderStateMixin {
-  // ── Tab ──────────────────────────────────────────────────────────────────
-  late final TabController _tabCtrl = TabController(length: 2, vsync: this);
+  // ── Which page is showing ─────────────────────────────────────────────────
+  bool _isLogin = true;
 
   // ── Form keys ─────────────────────────────────────────────────────────────
   final _loginFormKey = GlobalKey<FormState>();
   final _signupFormKey = GlobalKey<FormState>();
 
-  // ── Login controllers ──────────────────────────────────────────────────────
+  // ── Login controllers ─────────────────────────────────────────────────────
   final _loginEmailCtrl = TextEditingController();
   final _loginPassCtrl = TextEditingController();
   final _loginOtpCtrl = TextEditingController();
@@ -46,24 +55,27 @@ class _LoginScreenState extends State<LoginScreen>
   _LoginMode _loginMode = _LoginMode.password;
   bool _obscureLoginPass = true;
 
-  // ── Signup controllers ─────────────────────────────────────────────────────
+  // ── Signup controllers ────────────────────────────────────────────────────
   final _nameCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
-  final _confirmPassCtrl = TextEditingController();
 
   // ── State ─────────────────────────────────────────────────────────────────
   bool _obscurePass = true;
-  bool _obscureConfirm = true;
   bool _agreed = false;
   bool _loading = false;
 
-  // ── Entry animation ────────────────────────────────────────────────────────
+  // ── Animations ────────────────────────────────────────────────────────────
   late final AnimationController _entryCtrl = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 600),
   )..forward();
+
+  late final AnimationController _floatCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2600),
+  )..repeat(reverse: true);
 
   late final Animation<double> _fade = CurvedAnimation(
     parent: _entryCtrl,
@@ -71,14 +83,14 @@ class _LoginScreenState extends State<LoginScreen>
   );
 
   late final Animation<Offset> _slide = Tween<Offset>(
-    begin: const Offset(0, 0.06),
+    begin: const Offset(0, 0.03),
     end: Offset.zero,
   ).animate(CurvedAnimation(parent: _entryCtrl, curve: Curves.easeOut));
 
   @override
   void dispose() {
-    _tabCtrl.dispose();
     _entryCtrl.dispose();
+    _floatCtrl.dispose();
     _loginEmailCtrl.dispose();
     _loginPassCtrl.dispose();
     _loginOtpCtrl.dispose();
@@ -86,11 +98,18 @@ class _LoginScreenState extends State<LoginScreen>
     _emailCtrl.dispose();
     _phoneCtrl.dispose();
     _passCtrl.dispose();
-    _confirmPassCtrl.dispose();
     super.dispose();
   }
 
-  // ── Password strength ──────────────────────────────────────────────────────
+  void _switchTo(bool login) {
+    FocusScope.of(context).unfocus();
+    setState(() => _isLogin = login);
+    _entryCtrl
+      ..reset()
+      ..forward();
+  }
+
+  // ── Password strength ─────────────────────────────────────────────────────
   int _strength(String pwd) {
     if (pwd.isEmpty) return 0;
     var s = 0;
@@ -120,16 +139,19 @@ class _LoginScreenState extends State<LoginScreen>
       return 'The server took too long to respond. Please try again.';
     }
     if (message.isEmpty) return 'Something went wrong. Please try again.';
-    if (lower.contains('user-not-found'))
+    if (lower.contains('user-not-found')) {
       return 'No account was found for this email.';
+    }
     if (lower.contains('wrong-password') ||
         lower.contains('invalid-credential')) {
       return 'The email or password is incorrect.';
     }
-    if (lower.contains('email-already-in-use'))
+    if (lower.contains('email-already-in-use')) {
       return 'This email is already registered.';
-    if (lower.contains('weak-password'))
+    }
+    if (lower.contains('weak-password')) {
       return 'Use a stronger password with at least 6 characters.';
+    }
     if (lower.contains('api10') ||
         lower.contains('developer_error') ||
         lower.contains('not configured for this android build')) {
@@ -294,137 +316,6 @@ class _LoginScreenState extends State<LoginScreen>
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
-      child: Scaffold(
-        backgroundColor: _kBg,
-        resizeToAvoidBottomInset: true,
-        body: LayoutBuilder(
-          builder: (context, constraints) {
-            final contentWidth = constraints.maxWidth > 620
-                ? 600.0
-                : constraints.maxWidth;
-            return NestedScrollView(
-              headerSliverBuilder: (context, innerBoxIsScrolled) => [
-                SliverToBoxAdapter(
-                  child: _HeroHeader(
-                    tabCtrl: _tabCtrl,
-                    compact: false,
-                    showTabs: false,
-                  ),
-                ),
-                SliverPersistentHeader(
-                  pinned: true,
-                  delegate: _AuthTabsHeaderDelegate(tabCtrl: _tabCtrl),
-                ),
-              ],
-              body: Align(
-                alignment: Alignment.topCenter,
-                child: SizedBox(
-                  width: contentWidth,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: _kCard,
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(30),
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: _kOrange.withValues(alpha: 0.10),
-                            blurRadius: 28,
-                            spreadRadius: 2,
-                            offset: const Offset(0, -5),
-                          ),
-                          const BoxShadow(
-                            color: Color(0x12000000),
-                            blurRadius: 18,
-                            offset: Offset(0, 8),
-                          ),
-                        ],
-                      ),
-                      child: FadeTransition(
-                        opacity: _fade,
-                        child: SlideTransition(
-                          position: _slide,
-                          child: TabBarView(
-                            controller: _tabCtrl,
-                            physics: const NeverScrollableScrollPhysics(),
-                            children: [
-                              // ── Login tab ─────────────────────────────────
-                              _LoginTab(
-                                formKey: _loginFormKey,
-                                emailCtrl: _loginEmailCtrl,
-                                passCtrl: _loginPassCtrl,
-                                otpCtrl: _loginOtpCtrl,
-                                otpSent: _otpSent,
-                                loginMode: _loginMode,
-                                obscurePass: _obscureLoginPass,
-                                onTogglePass: () => setState(
-                                  () => _obscureLoginPass = !_obscureLoginPass,
-                                ),
-                                onChangeMode: (mode) {
-                                  setState(() {
-                                    _loginMode = mode;
-                                    _otpSent = false;
-                                  });
-                                },
-                                loading: _loading,
-                                onLogin: _login,
-                                onGuest: _continueAsGuest,
-                                onGoRegister: () => _tabCtrl.animateTo(1),
-                                onGoForgotPassword: () {
-                                  Navigator.of(
-                                    context,
-                                  ).pushNamed(ForgotPasswordScreen.routeName);
-                                },
-                                onResendOtp: _sendLoginOtp,
-                                onGoogle: _loginWithGoogle,
-                              ),
-
-                              // ── Sign up tab ───────────────────────────────
-                              _SignupTab(
-                                formKey: _signupFormKey,
-                                nameCtrl: _nameCtrl,
-                                emailCtrl: _emailCtrl,
-                                phoneCtrl: _phoneCtrl,
-                                passCtrl: _passCtrl,
-                                confirmPassCtrl: _confirmPassCtrl,
-                                obscurePass: _obscurePass,
-                                obscureConfirm: _obscureConfirm,
-                                onTogglePass: () => setState(
-                                  () => _obscurePass = !_obscurePass,
-                                ),
-                                onToggleConfirm: () => setState(
-                                  () => _obscureConfirm = !_obscureConfirm,
-                                ),
-                                agreed: _agreed,
-                                onToggleAgreed: () =>
-                                    setState(() => _agreed = !_agreed),
-                                loading: _loading,
-                                strength: _strength(_passCtrl.text),
-                                onPasswordChanged: () => setState(() {}),
-                                onSignUp: _signUp,
-                                onGoLogin: () => _tabCtrl.animateTo(0),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
   Future<void> _loginWithGoogle() async {
     if (_loading) return;
     setState(() => _loading = true);
@@ -500,672 +391,370 @@ class _LoginScreenState extends State<LoginScreen>
       if (mounted) setState(() => _loading = false);
     }
   }
-}
 
-// ─── Hero Header ──────────────────────────────────────────────────────────────
-
-class _HeroHeader extends StatelessWidget {
-  const _HeroHeader({
-    required this.tabCtrl,
-    this.compact = false,
-    this.showTabs = true,
-  });
-  final TabController tabCtrl;
-  final bool compact;
-  final bool showTabs;
-
+  // ── Build ─────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
-    if (compact) {
-      return Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            colors: [Color(0xFF172033), Color(0xFFE8541A)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-        ),
-        child: SafeArea(
-          bottom: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    GestureDetector(
-                      onTap: () => Navigator.maybePop(context),
-                      child: const Padding(
-                        padding: EdgeInsets.all(8),
-                        child: Icon(
-                          Icons.arrow_back_ios_new_rounded,
-                          color: Colors.white,
-                          size: 16,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    const Text(
-                      'DoorMart',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const Spacer(),
-                    const Icon(
-                      Icons.storefront_rounded,
-                      color: Colors.white,
-                      size: 22,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                SizedBox(height: 42, child: _AuthTabBar(tabCtrl: tabCtrl)),
-              ],
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: _kBg,
+        // The page is laid out on a fixed canvas that is scaled to fit the
+        // screen, so it never scrolls. It only becomes scrollable while the
+        // keyboard is open so the focused field stays visible.
+        resizeToAvoidBottomInset: false,
+        body: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFFFFFFFF), Color(0xFFFFF1E6), Color(0xFFFFDFC7)],
             ),
           ),
-        ),
-      );
-    }
-
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Color(0xFF172033), Color(0xFF263A58), Color(0xFFE8541A)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: SafeArea(
-        bottom: false,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            // Decorative circles
-            Positioned(
-              top: -30,
-              right: -30,
-              child: Container(
-                width: 130,
-                height: 130,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white.withValues(alpha: 0.07),
-                ),
+          child: Stack(
+            children: [
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: IgnorePointer(child: _BottomDecor(isLogin: _isLogin)),
               ),
-            ),
-            Positioned(
-              top: 20,
-              left: -40,
-              child: Container(
-                width: 100,
-                height: 100,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white.withValues(alpha: 0.06),
-                ),
-              ),
-            ),
-
-            Column(
-              children: [
-                const SizedBox(height: 16),
-
-                // Back + logo row
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Row(
-                    children: [
-                      GestureDetector(
-                        onTap: () => Navigator.maybePop(context),
-                        child: Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(11),
-                          ),
-                          child: const Icon(
-                            Icons.arrow_back_ios_new_rounded,
-                            color: Colors.white,
-                            size: 16,
+              if (_isLogin)
+                Positioned(
+                  top: 44,
+                  right: 18,
+                  child: IgnorePointer(
+                    child: Row(
+                      children: [
+                        Transform.rotate(
+                          angle: -0.4,
+                          child: Icon(
+                            Icons.eco_outlined,
+                            size: 40,
+                            color: _kOrange.withValues(alpha: 0.18),
                           ),
                         ),
-                      ),
-                      const Spacer(),
-                      // Logo badge
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(11),
+                        const SizedBox(width: 10),
+                        Icon(
+                          Icons.shopping_basket_outlined,
+                          size: 52,
+                          color: _kOrange.withValues(alpha: 0.2),
                         ),
-                        child: const Icon(
-                          Icons.storefront_rounded,
-                          color: Colors.white,
-                          size: 20,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-
-                const SizedBox(height: 16),
-
-                // Floating 3D brand badge
-                TweenAnimationBuilder<double>(
-                  tween: Tween(begin: -0.13, end: 0.0),
-                  duration: const Duration(milliseconds: 900),
-                  curve: Curves.easeOutBack,
-                  builder: (context, angle, child) => Transform(
-                    alignment: Alignment.center,
-                    transform: Matrix4.identity()
-                      ..setEntry(3, 2, 0.0015)
-                      ..rotateY(angle)
-                      ..rotateX(-angle * 0.45),
-                    child: child,
-                  ),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      // Offset layers create a visible 3D extrusion.
-                      for (final offset in [
-                        const Offset(0, 8),
-                        const Offset(0, 5),
-                        const Offset(0, 2),
-                      ])
-                        Transform.translate(
-                          offset: offset,
-                          child: Container(
-                            width: 86,
-                            height: 86,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFB83B12),
-                              borderRadius: BorderRadius.circular(27),
+              SafeArea(
+                child: LayoutBuilder(
+                  builder: (context, c) {
+                    return SingleChildScrollView(
+                      physics: keyboard > 0
+                          ? const ClampingScrollPhysics()
+                          : const NeverScrollableScrollPhysics(),
+                      padding: EdgeInsets.only(bottom: keyboard),
+                      child: SizedBox(
+                        width: c.maxWidth,
+                        height: c.maxHeight,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: SizedBox(
+                            width: 390,
+                            child: FadeTransition(
+                              opacity: _fade,
+                              child: SlideTransition(
+                                position: _slide,
+                                child: _isLogin
+                                    ? _buildLogin()
+                                    : _buildSignup(),
+                              ),
                             ),
                           ),
                         ),
-                      Container(
-                        width: 86,
-                        height: 86,
-                        padding: const EdgeInsets.all(7),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(27),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.75),
-                            width: 2,
-                          ),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x44000000),
-                              blurRadius: 25,
-                              offset: Offset(0, 14),
-                            ),
-                          ],
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(21),
-                          child: Image.asset(
-                            'assets/images/doormartLogo.jpeg',
-                            fit: BoxFit.cover,
-                          ),
-                        ),
                       ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 18),
-
-                // Title
-                const Text(
-                  'DoorMart Delivery',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 32,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.5,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Fresh groceries  •  delivered with care',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.82),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-
-                const SizedBox(height: 32),
-
-                if (showTabs) ...[
-                  // Tab bar — sits at bottom of header
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    child: Container(
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: const Color(0x33000000),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: _AuthTabBar(tabCtrl: tabCtrl),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-
-                // White curve at bottom of header
-                Container(
-                  height: 28,
-                  decoration: const BoxDecoration(
-                    color: _kBg,
-                    borderRadius: BorderRadius.vertical(
-                      top: Radius.circular(28),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AuthTabBar extends StatelessWidget {
-  const _AuthTabBar({required this.tabCtrl});
-
-  final TabController tabCtrl;
-
-  @override
-  Widget build(BuildContext context) {
-    return TabBar(
-      controller: tabCtrl,
-      indicator: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.10),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      indicatorSize: TabBarIndicatorSize.tab,
-      dividerColor: Colors.transparent,
-      labelColor: _kOrange,
-      unselectedLabelColor: Colors.white,
-      labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-      unselectedLabelStyle: const TextStyle(
-        fontWeight: FontWeight.w600,
-        fontSize: 14,
-      ),
-      tabs: const [
-        Tab(text: 'Log In'),
-        Tab(text: 'Sign Up'),
-      ],
-    );
-  }
-}
-
-class _AuthTabsHeaderDelegate extends SliverPersistentHeaderDelegate {
-  const _AuthTabsHeaderDelegate({required this.tabCtrl});
-
-  final TabController tabCtrl;
-
-  @override
-  double get minExtent => 70;
-
-  @override
-  double get maxExtent => 70;
-
-  @override
-  Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent,
-  ) {
-    return Container(
-      color: _kBg,
-      padding: const EdgeInsets.fromLTRB(24, 10, 24, 12),
-      child: Container(
-        height: 48,
-        decoration: BoxDecoration(
-          color: const Color(0xFF263A58),
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x18000000),
-              blurRadius: 10,
-              offset: Offset(0, 3),
-            ),
-          ],
-        ),
-        child: _AuthTabBar(tabCtrl: tabCtrl),
-      ),
-    );
-  }
-
-  @override
-  bool shouldRebuild(covariant _AuthTabsHeaderDelegate oldDelegate) => false;
-}
-
-// ─── Login Tab ────────────────────────────────────────────────────────────────
-
-class _LoginTab extends StatelessWidget {
-  const _LoginTab({
-    required this.formKey,
-    required this.emailCtrl,
-    required this.passCtrl,
-    required this.otpCtrl,
-    required this.otpSent,
-    required this.loginMode,
-    required this.obscurePass,
-    required this.onTogglePass,
-    required this.onChangeMode,
-    required this.loading,
-    required this.onLogin,
-    required this.onGuest,
-    required this.onGoRegister,
-    required this.onGoForgotPassword,
-    required this.onResendOtp,
-    required this.onGoogle,
-  });
-
-  final GlobalKey<FormState> formKey;
-  final TextEditingController emailCtrl;
-  final TextEditingController passCtrl;
-  final TextEditingController otpCtrl;
-  final bool otpSent;
-  final _LoginMode loginMode;
-  final bool obscurePass;
-  final VoidCallback onTogglePass;
-  final ValueChanged<_LoginMode> onChangeMode;
-  final bool loading;
-  final VoidCallback onLogin;
-  final VoidCallback onGuest;
-  final VoidCallback onGoRegister;
-  final VoidCallback onGoForgotPassword;
-  final Future<void> Function() onResendOtp;
-  final VoidCallback onGoogle;
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      physics: const BouncingScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(
-        24,
-        16,
-        24,
-        32 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: Form(
-        key: formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Welcome card
-            _WelcomeCard(
-              emoji: '👋',
-              title: 'Welcome back!',
-              subtitle: 'Login to order fresh groceries',
-            ),
-
-            const SizedBox(height: 20),
-
-            Row(
-              children: [
-                Expanded(
-                  child: ChoiceChip(
-                    label: const Text('Password'),
-                    selected: loginMode == _LoginMode.password,
-                    onSelected: (_) => onChangeMode(_LoginMode.password),
-                    selectedColor: _kOrangeLight,
-                    labelStyle: TextStyle(
-                      color: loginMode == _LoginMode.password
-                          ? _kOrange
-                          : _kTextDark,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: ChoiceChip(
-                    label: const Text('Email OTP'),
-                    selected: loginMode == _LoginMode.otp,
-                    onSelected: (_) => onChangeMode(_LoginMode.otp),
-                    selectedColor: _kOrangeLight,
-                    labelStyle: TextStyle(
-                      color: loginMode == _LoginMode.otp
-                          ? _kOrange
-                          : _kTextDark,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 18),
-
-            _FieldLabel(
-              loginMode == _LoginMode.password
-                  ? 'Email or phone number'
-                  : 'Email address',
-            ),
-            const SizedBox(height: 8),
-            _Field(
-              controller: emailCtrl,
-              hint: loginMode == _LoginMode.password
-                  ? 'you@example.com or 9876543210'
-                  : 'you@example.com',
-              icon: Icons.email_rounded,
-              keyboardType: TextInputType.emailAddress,
-              validator: (v) {
-                if (loginMode == _LoginMode.password) {
-                  return Validators.emailOrPhone(v);
-                }
-                return Validators.email(v, emptyMessage: 'Enter your email');
-              },
-            ),
-
-            const SizedBox(height: 16),
-
-            if (loginMode == _LoginMode.password) ...[
-              _FieldLabel('Password'),
-              const SizedBox(height: 8),
-              _Field(
-                controller: passCtrl,
-                hint: 'Enter your password',
-                icon: Icons.lock_rounded,
-                obscure: obscurePass,
-                suffix: _EyeToggle(
-                  obscure: obscurePass,
-                  onToggle: onTogglePass,
-                ),
-                validator: (v) => Validators.password(v),
-              ),
-              const SizedBox(height: 6),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: onGoForgotPassword,
-                  style: TextButton.styleFrom(
-                    foregroundColor: _kOrange,
-                    padding: EdgeInsets.zero,
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: const Text(
-                    'Forgot Password?',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                  ),
-                ),
-              ),
-            ] else ...[
-              _FieldLabel('OTP'),
-              const SizedBox(height: 8),
-              _Field(
-                controller: otpCtrl,
-                hint: 'Enter the 6 digit OTP',
-                icon: Icons.password_rounded,
-                keyboardType: TextInputType.number,
-                validator: (v) => otpSent
-                    ? Validators.requiredText(v, message: 'Enter OTP')
-                    : null,
-              ),
-
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: otpSent ? onResendOtp : null,
-                  style: TextButton.styleFrom(
-                    foregroundColor: _kOrange,
-                    padding: EdgeInsets.zero,
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: const Text(
-                    'Resend OTP',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                  ),
+                    );
+                  },
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
 
-            const SizedBox(height: 20),
-
-            _PrimaryBtn(
-              label: loginMode == _LoginMode.password
-                  ? 'Login with Password'
-                  : (otpSent ? 'Verify OTP' : 'Send OTP'),
-              icon: loginMode == _LoginMode.password
-                  ? Icons.login_rounded
-                  : (otpSent ? Icons.verified_rounded : Icons.send_rounded),
-              loading: loading,
-              onTap: onLogin,
+  // ── Login page ────────────────────────────────────────────────────────────
+  Widget _buildLogin() {
+    final isPassword = _loginMode == _LoginMode.password;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      child: Form(
+        key: _loginFormKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _BackBtn(),
+            const SizedBox(height: 6),
+            const Padding(
+              padding: EdgeInsets.only(left: 6),
+              child: _BrandLogo(),
             ),
-
-            const SizedBox(height: 14),
+            const SizedBox(height: 8),
             SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: OutlinedButton.icon(
-                onPressed: loading ? null : onGoogle,
-                icon: const Icon(Icons.account_circle_outlined),
-                label: const Text('Continue with Google'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: _kTextDark,
-                  side: const BorderSide(color: _kBorder),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+              height: 170,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  const Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(left: 6),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Welcome Back 👋',
+                            style: TextStyle(
+                              fontSize: 27,
+                              fontWeight: FontWeight.w900,
+                              color: _kTextDark,
+                              letterSpacing: -0.4,
+                              shadows: [
+                                Shadow(
+                                  color: Color(0x22000000),
+                                  blurRadius: 6,
+                                  offset: Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                          ),
+                          SizedBox(height: 6),
+                          Text(
+                            'Login to continue your shopping\nwith Doormart.',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              height: 1.35,
+                              color: _kTextDark,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                  textStyle: const TextStyle(fontWeight: FontWeight.w800),
-                ),
+                  _Illustration(
+                    asset: _kBagAsset,
+                    width: 175,
+                    height: 170,
+                    fallbackIcon: Icons.shopping_bag_rounded,
+                    anim: _floatCtrl,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+
+            // ── Form card ──────────────────────────────────────────────
+            _Card3D(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _FieldLabel(
+                    isPassword ? 'Email or Mobile Number' : 'Email Address',
+                  ),
+                  const SizedBox(height: 8),
+                  _Field(
+                    controller: _loginEmailCtrl,
+                    hint: isPassword
+                        ? 'Enter your email or mobile'
+                        : 'Enter your email',
+                    icon: Icons.mail_outline_rounded,
+                    keyboardType: TextInputType.emailAddress,
+                    validator: (v) {
+                      if (isPassword) {
+                        return Validators.emailOrPhone(v);
+                      }
+                      return Validators.email(
+                        v,
+                        emptyMessage: 'Enter your email',
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  if (isPassword) ...[
+                    const _FieldLabel('Password'),
+                    const SizedBox(height: 8),
+                    _Field(
+                      controller: _loginPassCtrl,
+                      hint: 'Enter your password',
+                      icon: Icons.lock_outline_rounded,
+                      obscure: _obscureLoginPass,
+                      suffix: _EyeToggle(
+                        obscure: _obscureLoginPass,
+                        onToggle: () => setState(
+                          () => _obscureLoginPass = !_obscureLoginPass,
+                        ),
+                      ),
+                      validator: (v) => Validators.password(v),
+                    ),
+                  ] else ...[
+                    const _FieldLabel('OTP'),
+                    const SizedBox(height: 8),
+                    _Field(
+                      controller: _loginOtpCtrl,
+                      hint: 'Enter the 6 digit OTP',
+                      icon: Icons.password_rounded,
+                      keyboardType: TextInputType.number,
+                      validator: (v) => _otpSent
+                          ? Validators.requiredText(v, message: 'Enter OTP')
+                          : null,
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      _LinkBtn(
+                        label: isPassword
+                            ? 'Login with Email OTP'
+                            : 'Login with Password',
+                        color: _kTextMid,
+                        onTap: () {
+                          setState(() {
+                            _loginMode = isPassword
+                                ? _LoginMode.otp
+                                : _LoginMode.password;
+                            _otpSent = false;
+                          });
+                        },
+                      ),
+                      if (isPassword)
+                        _LinkBtn(
+                          label: 'Forgot Password?',
+                          color: _kOrangeDeep,
+                          onTap: () => Navigator.of(
+                            context,
+                          ).pushNamed(ForgotPasswordScreen.routeName),
+                        )
+                      else
+                        _LinkBtn(
+                          label: 'Resend OTP',
+                          color: _otpSent ? _kOrangeDeep : _kBorder,
+                          onTap: _otpSent ? _sendLoginOtp : null,
+                        ),
+                    ],
+                  ),
+                ],
               ),
             ),
 
+            const SizedBox(height: 14),
+
+            _PrimaryBtn(
+              label: isPassword
+                  ? 'Login'
+                  : (_otpSent ? 'Verify OTP' : 'Send OTP'),
+              icon: isPassword
+                  ? Icons.login_rounded
+                  : (_otpSent ? Icons.verified_rounded : Icons.send_rounded),
+              loading: _loading,
+              onTap: _login,
+            ),
+
+            const SizedBox(height: 10),
+            const _OrDivider(),
+            const SizedBox(height: 10),
+            _GoogleBtn(loading: _loading, onTap: _loginWithGoogle),
+            const SizedBox(height: 10),
+            _GuestBtn(loading: _loading, onTap: _continueAsGuest),
             const SizedBox(height: 12),
-
-            _GuestBtn(loading: loading, onTap: onGuest),
-
-            const SizedBox(height: 24),
-
             _SwitchPrompt(
               question: "Don't have an account? ",
               action: 'Sign Up',
-              onTap: onGoRegister,
+              onTap: () => _switchTo(false),
             ),
+            const SizedBox(height: 56),
           ],
         ),
       ),
     );
   }
-}
 
-enum _LoginMode { password, otp }
-
-// ─── Sign Up Tab ──────────────────────────────────────────────────────────────
-
-class _SignupTab extends StatelessWidget {
-  const _SignupTab({
-    required this.formKey,
-    required this.nameCtrl,
-    required this.emailCtrl,
-    required this.phoneCtrl,
-    required this.passCtrl,
-    required this.confirmPassCtrl,
-    required this.obscurePass,
-    required this.obscureConfirm,
-    required this.onTogglePass,
-    required this.onToggleConfirm,
-    required this.agreed,
-    required this.onToggleAgreed,
-    required this.loading,
-    required this.strength,
-    required this.onPasswordChanged,
-    required this.onSignUp,
-    required this.onGoLogin,
-  });
-
-  final GlobalKey<FormState> formKey;
-  final TextEditingController nameCtrl;
-  final TextEditingController emailCtrl;
-  final TextEditingController phoneCtrl;
-  final TextEditingController passCtrl;
-  final TextEditingController confirmPassCtrl;
-  final bool obscurePass;
-  final bool obscureConfirm;
-  final VoidCallback onTogglePass;
-  final VoidCallback onToggleConfirm;
-  final bool agreed;
-  final VoidCallback onToggleAgreed;
-  final bool loading;
-  final int strength;
-  final VoidCallback onPasswordChanged;
-  final VoidCallback onSignUp;
-  final VoidCallback onGoLogin;
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      physics: const BouncingScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(
-        24,
-        8,
-        24,
-        32 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
+  // ── Sign up page ──────────────────────────────────────────────────────────
+  Widget _buildSignup() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18),
       child: Form(
-        key: formKey,
+        key: _signupFormKey,
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _WelcomeCard(
-              emoji: '✨',
-              title: 'Create account',
-              subtitle: 'Join Doormart for fast grocery delivery',
+            const _BackBtn(),
+            SizedBox(
+              height: 178,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(
+                    right: -4,
+                    top: -6,
+                    child: _Illustration(
+                      asset: _kStoreAsset,
+                      width: 170,
+                      height: 140,
+                      fallbackIcon: Icons.storefront_rounded,
+                      anim: _floatCtrl,
+                    ),
+                  ),
+                  const Positioned(
+                    left: 6,
+                    top: 0,
+                    child: _BrandLogo(),
+                  ),
+                  const Positioned(
+                    left: 6,
+                    top: 84,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Create an Account',
+                          style: TextStyle(
+                            fontSize: 27,
+                            fontWeight: FontWeight.w900,
+                            color: _kTextDark,
+                            letterSpacing: -0.4,
+                            shadows: [
+                              Shadow(
+                                color: Color(0x22000000),
+                                blurRadius: 6,
+                                offset: Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          'Join Doormart and start shopping\nfor your daily needs.',
+                          style: TextStyle(
+                            fontSize: 14,
+                            height: 1.35,
+                            color: _kTextDark,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-
-            const SizedBox(height: 24),
-
-            // ── Full name ────────────────────────────────────────────
-            _FieldLabel('Full name'),
-            const SizedBox(height: 8),
             _Field(
-              controller: nameCtrl,
-              hint: 'Jane Doe',
-              icon: Icons.person_rounded,
+              controller: _nameCtrl,
+              hint: 'Full Name',
+              icon: Icons.person_outline_rounded,
               keyboardType: TextInputType.name,
               validator: (v) {
                 if (v == null || v.trim().isEmpty) {
@@ -1175,16 +764,28 @@ class _SignupTab extends StatelessWidget {
                 return null;
               },
             ),
-
-            const SizedBox(height: 16),
-
-            // ── Email ────────────────────────────────────────────────
-            _FieldLabel('Email address'),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             _Field(
-              controller: emailCtrl,
-              hint: 'you@example.com',
-              icon: Icons.email_rounded,
+              controller: _phoneCtrl,
+              hint: 'Mobile Number',
+              icon: Icons.phone_outlined,
+              keyboardType: TextInputType.phone,
+              validator: (v) {
+                if (v == null || v.trim().isEmpty) {
+                  return 'Enter your phone number';
+                }
+                final digits = v.replaceAll(RegExp(r'\D'), '');
+                if (digits.length < 10) {
+                  return 'Enter a valid phone number';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 10),
+            _Field(
+              controller: _emailCtrl,
+              hint: 'Email Address',
+              icon: Icons.mail_outline_rounded,
               keyboardType: TextInputType.emailAddress,
               validator: (v) {
                 if (v == null || v.trim().isEmpty) {
@@ -1198,41 +799,17 @@ class _SignupTab extends StatelessWidget {
                 return null;
               },
             ),
-
-            const SizedBox(height: 16),
-
-            // ── Phone ────────────────────────────────────────────────
-            _FieldLabel('Phone number'),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             _Field(
-              controller: phoneCtrl,
-              hint: '+91 98765 43210',
-              icon: Icons.phone_rounded,
-              keyboardType: TextInputType.phone,
-              validator: (v) {
-                if (v == null || v.trim().isEmpty) {
-                  return 'Enter your phone number';
-                }
-                final digits = v.replaceAll(RegExp(r'\D'), '');
-                if (digits.length < 10) {
-                  return 'Enter a valid phone number';
-                }
-                return null;
-              },
-            ),
-
-            const SizedBox(height: 16),
-
-            // ── Password ─────────────────────────────────────────────
-            _FieldLabel('Password'),
-            const SizedBox(height: 8),
-            _Field(
-              controller: passCtrl,
-              hint: 'At least 6 characters',
-              icon: Icons.lock_rounded,
-              obscure: obscurePass,
-              suffix: _EyeToggle(obscure: obscurePass, onToggle: onTogglePass),
-              onChanged: (_) => onPasswordChanged(),
+              controller: _passCtrl,
+              hint: 'Create Password',
+              icon: Icons.lock_outline_rounded,
+              obscure: _obscurePass,
+              suffix: _EyeToggle(
+                obscure: _obscurePass,
+                onToggle: () => setState(() => _obscurePass = !_obscurePass),
+              ),
+              onChanged: (_) => setState(() {}),
               validator: (v) {
                 if (v == null || v.isEmpty) return 'Create a password';
                 if (v.length < 6) {
@@ -1241,63 +818,39 @@ class _SignupTab extends StatelessWidget {
                 return null;
               },
             ),
-
-            const SizedBox(height: 8),
-
-            // Password strength bar
-            if (passCtrl.text.isNotEmpty) _StrengthBar(strength: strength),
-
-            const SizedBox(height: 16),
-
-            // ── Confirm password ──────────────────────────────────────
-            _FieldLabel('Confirm password'),
-            const SizedBox(height: 8),
-            _Field(
-              controller: confirmPassCtrl,
-              hint: 'Re-enter your password',
-              icon: Icons.lock_outlined,
-              obscure: obscureConfirm,
-              suffix: _EyeToggle(
-                obscure: obscureConfirm,
-                onToggle: onToggleConfirm,
-              ),
-              validator: (v) {
-                if (v == null || v.isEmpty) {
-                  return 'Confirm your password';
-                }
-                if (v != passCtrl.text) {
-                  return 'Passwords do not match';
-                }
-                return null;
-              },
+            SizedBox(
+              height: 22,
+              child: _passCtrl.text.isNotEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 10, 8, 0),
+                      child: _StrengthBar(strength: _strength(_passCtrl.text)),
+                    )
+                  : null,
             ),
-
-            const SizedBox(height: 20),
-
-            // ── Terms ─────────────────────────────────────────────────
-            _TermsRow(agreed: agreed, onToggle: onToggleAgreed),
-
-            const SizedBox(height: 20),
-
+            _TermsRow(
+              agreed: _agreed,
+              onToggle: () => setState(() => _agreed = !_agreed),
+            ),
+            const SizedBox(height: 14),
             _PrimaryBtn(
-              label: 'Create Account',
-              icon: Icons.person_add_rounded,
-              loading: loading,
-              onTap: onSignUp,
+              label: 'Sign Up',
+              icon: Icons.person_add_alt_1_rounded,
+              loading: _loading,
+              onTap: _signUp,
             ),
-
-            const SizedBox(height: 24),
-
+            const SizedBox(height: 10),
+            const _OrDivider(),
+            const SizedBox(height: 10),
+            _GoogleBtn(loading: _loading, onTap: _loginWithGoogle),
+            const SizedBox(height: 10),
+            _GuestBtn(loading: _loading, onTap: _continueAsGuest),
+            const SizedBox(height: 12),
             _SwitchPrompt(
               question: 'Already have an account? ',
-              action: 'Log In',
-              onTap: onGoLogin,
+              action: 'Login',
+              onTap: () => _switchTo(true),
             ),
-
-            const SizedBox(height: 20),
-
-            // Perks strip
-            const _PerksStrip(),
+            const SizedBox(height: 30),
           ],
         ),
       ),
@@ -1305,99 +858,369 @@ class _SignupTab extends StatelessWidget {
   }
 }
 
-// ─── Welcome Card ─────────────────────────────────────────────────────────────
+// ═════════════════════════════════════════════════════════════════════════════
+// Shared widgets
+// ═════════════════════════════════════════════════════════════════════════════
 
-class _WelcomeCard extends StatelessWidget {
-  const _WelcomeCard({
-    required this.emoji,
-    required this.title,
-    required this.subtitle,
-  });
-  final String emoji, title, subtitle;
+/// Raised glass card used behind the login form.
+class _Card3D extends StatelessWidget {
+  const _Card3D({required this.child});
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
       decoration: BoxDecoration(
-        color: _kOrangeLight,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _kOrange.withValues(alpha: 0.18)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFFF26522), Color(0xFFD44010)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: _kOrange.withValues(alpha: 0.35),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Center(
-              child: Text(emoji, style: const TextStyle(fontSize: 22)),
-            ),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFFFFFFF), Color(0xFFFFF7F1)],
+        ),
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: Colors.white, width: 1.5),
+        boxShadow: [
+          const BoxShadow(color: _kEdge, offset: Offset(0, 5)),
+          BoxShadow(
+            color: _kOrange.withValues(alpha: 0.18),
+            blurRadius: 26,
+            offset: const Offset(0, 14),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                    color: _kTextDark,
-                    letterSpacing: -0.3,
+          const BoxShadow(
+            color: Colors.white,
+            blurRadius: 8,
+            offset: Offset(-3, -3),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Floating, gently rotating image illustration with a ground shadow.
+class _Illustration extends StatelessWidget {
+  const _Illustration({
+    required this.asset,
+    required this.width,
+    required this.height,
+    required this.fallbackIcon,
+    required this.anim,
+  });
+
+  final String asset;
+  final double width;
+  final double height;
+  final IconData fallbackIcon;
+  final Animation<double> anim;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: width,
+      height: height,
+      child: AnimatedBuilder(
+        animation: anim,
+        builder: (context, _) {
+          final t = Curves.easeInOut.transform(anim.value);
+          return Stack(
+            alignment: Alignment.bottomCenter,
+            children: [
+              // Ground shadow shrinks as the image floats up
+              Positioned(
+                bottom: 0,
+                child: Container(
+                  width: width * (0.62 - 0.08 * t),
+                  height: 12,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(40),
+                    boxShadow: [
+                      BoxShadow(
+                        color: _kOrangeEdge.withValues(alpha: 0.28 - 0.08 * t),
+                        blurRadius: 14,
+                        spreadRadius: 2,
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  subtitle,
-                  style: const TextStyle(fontSize: 12.5, color: _kTextMid),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Transform.translate(
+                  offset: Offset(0, -8 * t),
+                  child: Transform(
+                    alignment: Alignment.center,
+                    transform: Matrix4.identity()
+                      ..setEntry(3, 2, 0.0012)
+                      ..rotateY((t - 0.5) * 0.16)
+                      ..rotateX(-(t - 0.5) * 0.05),
+                    child: asset.isEmpty
+                        ? Icon(
+                            fallbackIcon,
+                            size: math.min(width, height) * 0.6,
+                            color: _kOrange,
+                          )
+                        : Image.asset(
+                            asset,
+                            width: width,
+                            height: height - 8,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => Icon(
+                              fallbackIcon,
+                              size: math.min(width, height) * 0.6,
+                              color: _kOrange,
+                            ),
+                          ),
+                  ),
                 ),
-              ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _BackBtn extends StatelessWidget {
+  const _BackBtn();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, top: 4),
+      child: GestureDetector(
+        onTap: () => Navigator.maybePop(context),
+        child: Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            shape: BoxShape.circle,
+            boxShadow: [
+              const BoxShadow(color: _kEdge, offset: Offset(0, 3)),
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.10),
+                blurRadius: 10,
+                offset: const Offset(0, 5),
+              ),
+            ],
+          ),
+          child: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: _kTextDark,
+            size: 18,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BrandLogo extends StatelessWidget {
+  const _BrandLogo();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 76,
+          height: 76,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.12),
+                blurRadius: 12,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: Image.asset(
+              'assets/images/doormartLogo.jpeg',
+              width: 76,
+              height: 76,
+              fit: BoxFit.cover,
             ),
           ),
+        ),
+        const SizedBox(width: 10),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Doormart',
+              style: TextStyle(
+                fontSize: 30,
+                fontWeight: FontWeight.w900,
+                color: _kTextDark,
+                letterSpacing: -0.6,
+                height: 1.0,
+                shadows: [
+                  Shadow(
+                    color: Color(0x33000000),
+                    blurRadius: 6,
+                    offset: Offset(0, 3),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 4),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFFFF8A3D), Color(0xFFE8541A)],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ),
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: const [
+                  BoxShadow(color: _kOrangeEdge, offset: Offset(0, 3)),
+                ],
+              ),
+              child: const Text(
+                'Delivery',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w800,
+                  height: 1.2,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+// ── Bottom decoration ─────────────────────────────────────────────────────────
+class _BottomDecor extends StatelessWidget {
+  const _BottomDecor({required this.isLogin});
+  final bool isLogin;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 120,
+      child: Stack(
+        children: [
+          Positioned.fill(child: CustomPaint(painter: _WavePainter())),
+          if (isLogin) ...[
+            const Positioned(
+              left: 2,
+              bottom: 6,
+              child: Text('🥬', style: TextStyle(fontSize: 46)),
+            ),
+            const Positioned(
+              left: 32,
+              bottom: 0,
+              child: Text('🍅', style: TextStyle(fontSize: 42)),
+            ),
+            const Positioned(
+              right: 58,
+              bottom: 0,
+              child: Text('🫑', style: TextStyle(fontSize: 44)),
+            ),
+            const Positioned(
+              right: 4,
+              bottom: 4,
+              child: Text('🍌', style: TextStyle(fontSize: 50)),
+            ),
+          ] else
+            const Positioned(
+              right: 4,
+              bottom: 0,
+              child: Text('🌿', style: TextStyle(fontSize: 48)),
+            ),
         ],
       ),
     );
   }
 }
 
-// ─── Field label ──────────────────────────────────────────────────────────────
+class _WavePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final back = Path()
+      ..moveTo(0, size.height * 0.45)
+      ..quadraticBezierTo(
+        size.width * 0.3,
+        size.height * 0.15,
+        size.width * 0.6,
+        size.height * 0.45,
+      )
+      ..quadraticBezierTo(
+        size.width * 0.85,
+        size.height * 0.68,
+        size.width,
+        size.height * 0.4,
+      )
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(
+      back,
+      Paint()..color = const Color(0xFFFFB878).withValues(alpha: 0.45),
+    );
 
+    final front = Path()
+      ..moveTo(0, size.height * 0.72)
+      ..quadraticBezierTo(
+        size.width * 0.35,
+        size.height * 0.5,
+        size.width * 0.65,
+        size.height * 0.78,
+      )
+      ..quadraticBezierTo(
+        size.width * 0.85,
+        size.height * 0.92,
+        size.width,
+        size.height * 0.7,
+      )
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(
+      front,
+      Paint()..color = const Color(0xFFFF9A4D).withValues(alpha: 0.5),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+// ── Labels, fields, small widgets ─────────────────────────────────────────────
 class _FieldLabel extends StatelessWidget {
   const _FieldLabel(this.text);
   final String text;
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: const TextStyle(
-        color: _kTextDark,
-        fontSize: 13,
-        fontWeight: FontWeight.w700,
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: _kTextDark,
+          fontSize: 14.5,
+          fontWeight: FontWeight.w800,
+        ),
       ),
     );
   }
 }
 
-// ─── Input field ──────────────────────────────────────────────────────────────
-
+/// Raised pill-shaped input.
 class _Field extends StatelessWidget {
   const _Field({
     required this.controller,
@@ -1423,14 +1246,24 @@ class _Field extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: _kCard,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _kBorder, width: 1.5),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFFFFFFF), Color(0xFFF8F1EC)],
+        ),
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: Colors.white, width: 1.5),
         boxShadow: [
+          const BoxShadow(color: _kEdge, offset: Offset(0, 3)),
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+            color: _kOrangeEdge.withValues(alpha: 0.12),
+            blurRadius: 12,
+            offset: const Offset(0, 7),
+          ),
+          const BoxShadow(
+            color: Colors.white,
+            blurRadius: 5,
+            offset: Offset(-2, -2),
           ),
         ],
       ),
@@ -1442,25 +1275,30 @@ class _Field extends StatelessWidget {
         validator: validator,
         style: const TextStyle(
           color: _kTextDark,
-          fontSize: 14.5,
+          fontSize: 15,
           fontWeight: FontWeight.w500,
         ),
         decoration: InputDecoration(
           hintText: hint,
-          hintStyle: TextStyle(
-            color: _kTextMid.withValues(alpha: 0.6),
-            fontSize: 14,
+          hintStyle: const TextStyle(
+            color: _kTextMid,
+            fontSize: 15,
+            fontWeight: FontWeight.w500,
           ),
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          focusedErrorBorder: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(
-            vertical: 16,
+            vertical: 14,
             horizontal: 14,
           ),
           prefixIcon: Padding(
-            padding: const EdgeInsets.only(left: 4),
-            child: Icon(icon, color: _kOrange, size: 20),
+            padding: const EdgeInsets.only(left: 8),
+            child: Icon(icon, color: _kTextDark, size: 22),
           ),
-          prefixIconConstraints: const BoxConstraints(minWidth: 46),
+          prefixIconConstraints: const BoxConstraints(minWidth: 48),
           suffixIcon: suffix,
           errorStyle: const TextStyle(
             color: _kRed,
@@ -1473,8 +1311,6 @@ class _Field extends StatelessWidget {
   }
 }
 
-// ─── Eye toggle ───────────────────────────────────────────────────────────────
-
 class _EyeToggle extends StatelessWidget {
   const _EyeToggle({required this.obscure, required this.onToggle});
   final bool obscure;
@@ -1484,16 +1320,42 @@ class _EyeToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     return IconButton(
       icon: Icon(
-        obscure ? Icons.visibility_off_rounded : Icons.visibility_rounded,
-        color: _kTextMid,
-        size: 20,
+        obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+        color: _kTextDark,
+        size: 22,
       ),
       onPressed: onToggle,
     );
   }
 }
 
-// ─── Password strength bar ────────────────────────────────────────────────────
+class _LinkBtn extends StatelessWidget {
+  const _LinkBtn({required this.label, required this.color, this.onTap});
+  final String label;
+  final Color color;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      onPressed: onTap,
+      style: TextButton.styleFrom(
+        foregroundColor: color,
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontWeight: FontWeight.w800,
+          fontSize: 13.5,
+          color: color,
+        ),
+      ),
+    );
+  }
+}
 
 class _StrengthBar extends StatelessWidget {
   const _StrengthBar({required this.strength});
@@ -1516,7 +1378,7 @@ class _StrengthBar extends StatelessWidget {
               return Expanded(
                 child: Container(
                   margin: EdgeInsets.only(right: i < 2 ? 6 : 0),
-                  height: 4,
+                  height: 5,
                   decoration: BoxDecoration(
                     color: filled ? color : const Color(0xFFE5E5EA),
                     borderRadius: BorderRadius.circular(3),
@@ -1540,8 +1402,329 @@ class _StrengthBar extends StatelessWidget {
   }
 }
 
-// ─── Terms row ────────────────────────────────────────────────────────────────
+class _OrDivider extends StatelessWidget {
+  const _OrDivider();
 
+  @override
+  Widget build(BuildContext context) {
+    final line = Expanded(
+      child: Container(height: 1, color: _kTextMid.withValues(alpha: 0.25)),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Row(
+        children: [
+          line,
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 14),
+            child: Text(
+              'Or continue with',
+              style: TextStyle(
+                color: _kTextDark,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          line,
+        ],
+      ),
+    );
+  }
+}
+
+/// Generic 3D pill button that sinks when pressed.
+class _Pill3D extends StatefulWidget {
+  const _Pill3D({
+    required this.height,
+    required this.edgeColor,
+    required this.decoration,
+    required this.child,
+    required this.onTap,
+    this.shadowColor,
+  });
+
+  final double height;
+  final Color edgeColor;
+  final BoxDecoration decoration;
+  final Widget child;
+  final VoidCallback? onTap;
+  final Color? shadowColor;
+
+  @override
+  State<_Pill3D> createState() => _Pill3DState();
+}
+
+class _Pill3DState extends State<_Pill3D> {
+  bool _down = false;
+  static const double _depth = 5;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onTap != null;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: enabled ? (_) => setState(() => _down = true) : null,
+      onTapUp: enabled
+          ? (_) {
+              setState(() => _down = false);
+              widget.onTap!();
+            }
+          : null,
+      onTapCancel: () => setState(() => _down = false),
+      child: SizedBox(
+        width: double.infinity,
+        height: widget.height + _depth,
+        child: Stack(
+          children: [
+            // Bottom edge / base
+            Positioned(
+              left: 0,
+              right: 0,
+              top: _depth,
+              height: widget.height,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: widget.edgeColor,
+                  borderRadius: BorderRadius.circular(30),
+                  boxShadow: [
+                    BoxShadow(
+                      color: (widget.shadowColor ?? Colors.black).withValues(
+                        alpha: 0.28,
+                      ),
+                      blurRadius: 14,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            // Face
+            AnimatedPositioned(
+              duration: const Duration(milliseconds: 80),
+              left: 0,
+              right: 0,
+              top: _down ? _depth - 1 : 0,
+              height: widget.height,
+              child: Container(
+                decoration: widget.decoration,
+                child: Center(child: widget.child),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PrimaryBtn extends StatelessWidget {
+  const _PrimaryBtn({
+    required this.label,
+    required this.icon,
+    required this.loading,
+    required this.onTap,
+  });
+  final String label;
+  final IconData icon;
+  final bool loading;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Pill3D(
+      height: 56,
+      edgeColor: loading ? const Color(0xFFBDBDBD) : _kOrangeEdge,
+      shadowColor: _kOrange,
+      onTap: loading ? null : onTap,
+      decoration: BoxDecoration(
+        gradient: loading
+            ? null
+            : const LinearGradient(
+                colors: [Color(0xFFFF9A52), Color(0xFFE8541A)],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+              ),
+        color: loading ? const Color(0xFFE0E0E0) : null,
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.35),
+          width: 1.2,
+        ),
+      ),
+      child: loading
+          ? const SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.5,
+                valueColor: AlwaysStoppedAnimation(Colors.white),
+              ),
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: Colors.white, size: 24),
+                const SizedBox(width: 10),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    shadows: [
+                      Shadow(
+                        color: Color(0x44000000),
+                        blurRadius: 4,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+class _GoogleBtn extends StatelessWidget {
+  const _GoogleBtn({required this.loading, required this.onTap});
+  final bool loading;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Pill3D(
+      height: 50,
+      edgeColor: _kEdge,
+      onTap: loading ? null : onTap,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Colors.white, Color(0xFFF8F1EC)],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+        ),
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: Colors.white, width: 1.2),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          ShaderMask(
+            shaderCallback: (r) => const LinearGradient(
+              colors: [
+                Color(0xFF4285F4),
+                Color(0xFFEA4335),
+                Color(0xFFFBBC05),
+                Color(0xFF34A853),
+              ],
+            ).createShader(r),
+            child: const Text(
+              'G',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 28,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          const Text(
+            'Continue with Google',
+            style: TextStyle(
+              color: _kTextDark,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GuestBtn extends StatelessWidget {
+  const _GuestBtn({required this.loading, required this.onTap});
+  final bool loading;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Pill3D(
+      height: 50,
+      edgeColor: const Color(0xFFF6C9A8),
+      shadowColor: _kOrange,
+      onTap: loading ? null : onTap,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFFFFFFFF), Color(0xFFFFF1E6)],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+        ),
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: _kOrange.withValues(alpha: 0.7), width: 1.4),
+      ),
+      child: const Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.person_outline_rounded, color: _kTextDark, size: 26),
+          SizedBox(width: 10),
+          Text(
+            'Continue as Guest',
+            style: TextStyle(
+              color: _kTextDark,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SwitchPrompt extends StatelessWidget {
+  const _SwitchPrompt({
+    required this.question,
+    required this.action,
+    required this.onTap,
+  });
+  final String question, action;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: GestureDetector(
+        onTap: onTap,
+        child: RichText(
+          text: TextSpan(
+            style: const TextStyle(fontSize: 15),
+            children: [
+              TextSpan(
+                text: question,
+                style: const TextStyle(
+                  color: _kTextDark,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              TextSpan(
+                text: action,
+                style: const TextStyle(
+                  color: _kOrangeDeep,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 18,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Terms ─────────────────────────────────────────────────────────────────────
 class _TermsRow extends StatelessWidget {
   const _TermsRow({required this.agreed, required this.onToggle});
   final bool agreed;
@@ -1587,7 +1770,7 @@ class _TermsRow extends StatelessWidget {
                               width: 36,
                               height: 36,
                               decoration: BoxDecoration(
-                                color: const Color(0xFFFFF0EB),
+                                color: _kOrangeLight,
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: const Icon(
@@ -1651,69 +1834,76 @@ class _TermsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onToggle,
+    const linkStyle = TextStyle(
+      color: _kOrangeDeep,
+      fontWeight: FontWeight.w800,
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            width: 22,
-            height: 22,
-            margin: const EdgeInsets.only(top: 1),
-            decoration: BoxDecoration(
-              gradient: agreed
-                  ? const LinearGradient(
-                      colors: [Color(0xFFF26522), Color(0xFFD44010)],
+          GestureDetector(
+            onTap: onToggle,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                gradient: agreed
+                    ? const LinearGradient(
+                        colors: [Color(0xFFFF9A52), Color(0xFFE8541A)],
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                      )
+                    : const LinearGradient(
+                        colors: [Colors.white, Color(0xFFF8F1EC)],
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                      ),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: agreed ? Colors.transparent : _kBorder,
+                  width: 1.5,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: agreed ? _kOrangeEdge : _kEdge,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: agreed
+                  ? const Icon(
+                      Icons.check_rounded,
+                      color: Colors.white,
+                      size: 20,
                     )
                   : null,
-              color: agreed ? null : _kCard,
-              borderRadius: BorderRadius.circular(7),
-              border: Border.all(
-                color: agreed ? Colors.transparent : _kBorder,
-                width: 1.5,
-              ),
-              boxShadow: agreed
-                  ? [
-                      BoxShadow(
-                        color: _kOrange.withValues(alpha: 0.30),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ]
-                  : [],
             ),
-            child: agreed
-                ? const Icon(Icons.check_rounded, color: Colors.white, size: 14)
-                : null,
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Expanded(
             child: RichText(
               text: TextSpan(
                 style: const TextStyle(
-                  color: _kTextMid,
-                  fontSize: 12.5,
-                  height: 1.5,
+                  color: _kTextDark,
+                  fontSize: 14,
+                  height: 1.45,
+                  fontWeight: FontWeight.w500,
                 ),
                 children: [
-                  const TextSpan(text: "I agree to Doormart's "),
+                  const TextSpan(text: 'I agree to the '),
                   TextSpan(
-                    text: 'Terms of Service',
-                    style: const TextStyle(
-                      color: _kOrange,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    text: 'Terms & Conditions',
+                    style: linkStyle,
                     recognizer: TapGestureRecognizer()
                       ..onTap = () => _showPolicySheet(context),
                   ),
-                  const TextSpan(text: ' and '),
+                  const TextSpan(text: ' and\n'),
                   TextSpan(
                     text: 'Privacy Policy',
-                    style: const TextStyle(
-                      color: _kOrange,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: linkStyle,
                     recognizer: TapGestureRecognizer()
                       ..onTap = () => _showPolicySheet(context),
                   ),
@@ -1763,300 +1953,6 @@ class _PolicyBlock extends StatelessWidget {
               color: Colors.black.withValues(alpha: 0.70),
               fontWeight: FontWeight.w500,
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─── Or divider ───────────────────────────────────────────────────────────────
-
-// ─── Primary button ───────────────────────────────────────────────────────────
-
-class _PrimaryBtn extends StatefulWidget {
-  const _PrimaryBtn({
-    required this.label,
-    required this.icon,
-    required this.loading,
-    required this.onTap,
-  });
-  final String label;
-  final IconData icon;
-  final bool loading;
-  final VoidCallback onTap;
-
-  @override
-  State<_PrimaryBtn> createState() => _PrimaryBtnState();
-}
-
-class _PrimaryBtnState extends State<_PrimaryBtn>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 110),
-  );
-  late final Animation<double> _s = Tween<double>(
-    begin: 1.0,
-    end: 0.96,
-  ).animate(CurvedAnimation(parent: _c, curve: Curves.easeInOut));
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: widget.loading ? null : (_) => _c.forward(),
-      onTapUp: widget.loading
-          ? null
-          : (_) {
-              _c.reverse();
-              widget.onTap();
-            },
-      onTapCancel: () => _c.reverse(),
-      child: ScaleTransition(
-        scale: _s,
-        child: Container(
-          width: double.infinity,
-          height: 54,
-          decoration: BoxDecoration(
-            gradient: widget.loading
-                ? null
-                : const LinearGradient(
-                    colors: [Color(0xFFF26522), Color(0xFFD44010)],
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                  ),
-            color: widget.loading ? const Color(0xFFE0E0E0) : null,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: widget.loading
-                ? []
-                : [
-                    BoxShadow(
-                      color: _kOrange.withValues(alpha: 0.38),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-          ),
-          child: Center(
-            child: widget.loading
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      valueColor: AlwaysStoppedAnimation(Colors.white),
-                    ),
-                  )
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(widget.icon, color: Colors.white, size: 20),
-                      const SizedBox(width: 8),
-                      Text(
-                        widget.label,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.2,
-                        ),
-                      ),
-                    ],
-                  ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _GuestBtn extends StatefulWidget {
-  const _GuestBtn({required this.loading, required this.onTap});
-  final bool loading;
-  final VoidCallback onTap;
-
-  @override
-  State<_GuestBtn> createState() => _GuestBtnState();
-}
-
-class _GuestBtnState extends State<_GuestBtn>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 110),
-  );
-  late final Animation<double> _s = Tween<double>(
-    begin: 1.0,
-    end: 0.96,
-  ).animate(CurvedAnimation(parent: _c, curve: Curves.easeInOut));
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: widget.loading ? null : (_) => _c.forward(),
-      onTapUp: widget.loading
-          ? null
-          : (_) {
-              _c.reverse();
-              widget.onTap();
-            },
-      onTapCancel: () => _c.reverse(),
-      child: ScaleTransition(
-        scale: _s,
-        child: Container(
-          width: double.infinity,
-          height: 54,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: _kOrange.withValues(alpha: 0.28),
-              width: 1.2,
-            ),
-          ),
-          child: Center(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.person_outline_rounded, color: _kOrange, size: 20),
-                const SizedBox(width: 8),
-                Text(
-                  'Continue as Guest',
-                  style: TextStyle(
-                    color: _kOrangeDeep,
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.2,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ─── Switch prompt ────────────────────────────────────────────────────────────
-
-class _SwitchPrompt extends StatelessWidget {
-  const _SwitchPrompt({
-    required this.question,
-    required this.action,
-    required this.onTap,
-  });
-  final String question, action;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: GestureDetector(
-        onTap: onTap,
-        child: RichText(
-          text: TextSpan(
-            style: const TextStyle(fontSize: 13.5),
-            children: [
-              TextSpan(
-                text: question,
-                style: const TextStyle(color: _kTextMid),
-              ),
-              TextSpan(
-                text: action,
-                style: const TextStyle(
-                  color: _kOrange,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ─── Perks strip (signup only) ────────────────────────────────────────────────
-
-class _PerksStrip extends StatelessWidget {
-  const _PerksStrip();
-
-  @override
-  Widget build(BuildContext context) {
-    const perks = [
-      (Icons.bolt_rounded, '10 min\nDelivery'),
-      (Icons.verified_rounded, 'Fresh\nProducts'),
-      (Icons.local_offer_rounded, 'Best\nPrices'),
-      (Icons.support_agent_rounded, '24/7\nSupport'),
-    ];
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: _kOrangeLight,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _kOrange.withValues(alpha: 0.18)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Why Doormart?',
-            style: TextStyle(
-              fontWeight: FontWeight.w900,
-              fontSize: 13,
-              color: _kTextDark,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: perks.map((p) {
-              return Column(
-                children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: _kCard,
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: [
-                        BoxShadow(
-                          color: _kOrange.withValues(alpha: 0.15),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    child: Icon(p.$1, color: _kOrange, size: 20),
-                  ),
-                  const SizedBox(height: 7),
-                  Text(
-                    p.$2,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: _kTextDark,
-                      height: 1.3,
-                    ),
-                  ),
-                ],
-              );
-            }).toList(),
           ),
         ],
       ),

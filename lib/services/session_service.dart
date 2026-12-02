@@ -198,6 +198,11 @@ class SessionService {
     await prefs.setString(_guestDetailsKey, jsonEncode(details));
   }
 
+  Future<void> clearGuestDetails() async {
+    final prefs = await _sharedPrefs;
+    await prefs.remove(_guestDetailsKey);
+  }
+
   Future<List<Map<String, dynamic>>> getGuestOrders() async {
     final prefs = await _sharedPrefs;
     final raw = prefs.getString(_guestOrdersKey);

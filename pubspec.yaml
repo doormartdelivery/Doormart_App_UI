@@ -92,6 +92,8 @@ flutter:
     - assets/
     - assets/images/doormartLogo.jpeg
     - assets/images/least_action_company.png
+    - assets/images/login_bag.png
+    - assets/images/signup_store.png
     - assets/images/products/
     - assets/images/categories/
     - assets/images/banners/

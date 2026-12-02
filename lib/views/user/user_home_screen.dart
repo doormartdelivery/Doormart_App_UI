@@ -143,10 +143,6 @@ class _UserHomeScreenState extends State<UserHomeScreen>
     BuildContext context,
     ProductModel product,
   ) async {
-    if (!state.signedIn) {
-      showToast(context, 'Please login first');
-      return;
-    }
     await state.toggleFavorite(product);
   }
 
@@ -843,14 +839,14 @@ class _HomeHeader extends StatelessWidget {
               children: [
                 // Orange badge
                 Container(
-                  padding: const EdgeInsets.all(8),
+                  padding: const EdgeInsets.all(5),
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
                       colors: [Color(0xFFE8541A), Color(0xFFFF8A5C)],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(16),
                     boxShadow: [
                       BoxShadow(
                         color: _kGreen.withValues(alpha: 0.28),
@@ -859,12 +855,13 @@ class _HomeHeader extends StatelessWidget {
                       ),
                     ],
                   ),
-                  child: Center(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(11),
                     child: Image.asset(
                       'assets/images/doormartLogo.jpeg',
-                      width: 28,
-                      height: 28,
-                      fit: BoxFit.contain,
+                      width: 44,
+                      height: 44,
+                      fit: BoxFit.cover,
                     ),
                   ),
                 ),
@@ -2369,11 +2366,6 @@ class _ProductRail extends StatelessWidget {
                       imageFallbackBuilder: _funnyMissingImageFallback,
                       onFavoriteToggle: () {
                         final tapSw = Stopwatch()..start();
-                        if (!state.signedIn) {
-                          showToast(ctx, 'Please login first');
-                          _logNextFrame('favorite:home', tapSw);
-                          return;
-                        }
                         state.toggleFavorite(products[i]).whenComplete(() {
                           _logNextFrame('favorite:home', tapSw);
                         });
@@ -4234,10 +4226,6 @@ class _TopOffersFeed extends StatelessWidget {
                       snapshot.connectionState == ConnectionState.waiting &&
                       reviews.isEmpty,
                   onFavoriteToggle: () {
-                    if (!state.signedIn) {
-                      showToast(ctx, 'Please login first');
-                      return;
-                    }
                     state.toggleFavorite(product);
                   },
                   onTap: () => showProductBottomSheet(

@@ -52,7 +52,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   final _guestStateCtrl = TextEditingController();
   final _guestPincodeCtrl = TextEditingController();
   final _guestInstructionsCtrl = TextEditingController();
-  final _summarySectionKey = GlobalKey();
+  final _scrollCtrl = ScrollController();
   double? _guestLat;
   double? _guestLng;
   bool _locatingGuest = false;
@@ -60,6 +60,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   @override
   void dispose() {
+    _scrollCtrl.dispose();
     _guestNameCtrl.dispose();
     _guestPhoneCtrl.dispose();
     _guestEmailCtrl.dispose();
@@ -268,19 +269,40 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     if (!mounted) return addr;
     showToast(context, 'Delivery summary updated');
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final ctx = _summarySectionKey.currentContext;
-      if (ctx != null) {
-        unawaited(
-          Scrollable.ensureVisible(
-            ctx,
-            duration: const Duration(milliseconds: 350),
-            curve: Curves.easeOutCubic,
+      if (!mounted || !_scrollCtrl.hasClients) return;
+      unawaited(
+        _scrollCtrl.animateTo(
+          (_scrollCtrl.position.maxScrollExtent * 0.55).clamp(
+            0.0,
+            _scrollCtrl.position.maxScrollExtent,
           ),
-        );
-      }
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeOutCubic,
+        ),
+      );
     });
     return addr;
+  }
+
+  Future<void> _resetGuestDetails(AppState state) async {
+    _guestNameCtrl.clear();
+    _guestPhoneCtrl.clear();
+    _guestEmailCtrl.clear();
+    _guestLine1Ctrl.clear();
+    _guestAreaCtrl.clear();
+    _guestLandmarkCtrl.clear();
+    _guestCityCtrl.clear();
+    _guestStateCtrl.clear();
+    _guestPincodeCtrl.clear();
+    _guestInstructionsCtrl.clear();
+    _guestLat = null;
+    _guestLng = null;
+    _locationNotice = null;
+    _summaryFuture = null;
+    await state.clearGuestDetails();
+    if (!mounted) return;
+    setState(() {});
+    showToast(context, 'Delivery details and location reset');
   }
 
   @override
@@ -459,6 +481,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     _TopBar(onBack: () => Navigator.pop(context)),
                     Expanded(
                       child: SingleChildScrollView(
+                        controller: _scrollCtrl,
                         physics: const BouncingScrollPhysics(),
                         padding: const EdgeInsets.fromLTRB(20, 18, 20, 40),
                         child: Column(
@@ -495,6 +518,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                           _useCurrentLocationForGuest,
                                       onConfirmDetails: () =>
                                           _saveAndRefreshGuestSummary(state),
+                                      onResetDetails: () =>
+                                          _resetGuestDetails(state),
                                       onChanged: () => setState(() {}),
                                     )
                                   : Column(
@@ -573,23 +598,21 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                             const SizedBox(height: 22),
 
                             // ── Order summary card ─────────────────────────
-                            KeyedSubtree(
-                              key: _summarySectionKey,
-                              child: _Entrance(
-                                index: 2,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    if (isGuest &&
-                                        state.guestDetails != null &&
-                                        selectedAddress != null) ...[
-                                      _GuestDeliverySummaryCard(
-                                        guestDetails: state.guestDetails!,
-                                        address: selectedAddress,
-                                      ),
-                                      const SizedBox(height: 14),
-                                    ],
-                                    FutureBuilder<Map<String, dynamic>>(
+                            _Entrance(
+                              index: 2,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (isGuest &&
+                                      state.guestDetails != null &&
+                                      selectedAddress != null) ...[
+                                    _GuestDeliverySummaryCard(
+                                      guestDetails: state.guestDetails!,
+                                      address: selectedAddress,
+                                    ),
+                                    const SizedBox(height: 14),
+                                  ],
+                                  FutureBuilder<Map<String, dynamic>>(
                                     future: isGuest
                                         ? _summaryFuture
                                         : (_summaryFuture ??
@@ -732,7 +755,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                     },
                                   ),
                                 ],
-                              ),
                               ),
                             ),
 
@@ -2636,6 +2658,7 @@ class _GuestCheckoutDetailsSection extends StatelessWidget {
     required this.onSignIn,
     required this.onUseLocation,
     required this.onConfirmDetails,
+    required this.onResetDetails,
     required this.onChanged,
   });
 
@@ -2655,6 +2678,7 @@ class _GuestCheckoutDetailsSection extends StatelessWidget {
   final VoidCallback onSignIn;
   final VoidCallback onUseLocation;
   final VoidCallback onConfirmDetails;
+  final VoidCallback onResetDetails;
   final VoidCallback onChanged;
 
   InputDecoration _decoration(String label, {String? hint}) {
@@ -2918,20 +2942,47 @@ class _GuestCheckoutDetailsSection extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: onConfirmDetails,
-                  icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
-                  label: const Text('Update Delivery Summary'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _kInk2,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: onConfirmDetails,
+                      icon: const Icon(
+                        Icons.check_circle_outline_rounded,
+                        size: 18,
+                      ),
+                      label: const Text(
+                        'Update Summary',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _kInk2,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                  const SizedBox(width: 10),
+                  OutlinedButton.icon(
+                    onPressed: onResetDetails,
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: const Text('Reset'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _kOrangeDeep,
+                      side: const BorderSide(color: _kOrange),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
