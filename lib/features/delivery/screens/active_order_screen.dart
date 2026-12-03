@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../models/delivery_order_model.dart';
 import '../providers/delivery_provider.dart';
+import '../../operations/services/location_service.dart';
 import 'delivery_home_screen.dart';
 import 'delivery_history_screen.dart';
 import 'delivery_profile_screen.dart';
@@ -408,30 +409,6 @@ class _ActiveOrderScreenState extends State<ActiveOrderScreen> {
                             const SizedBox(height: 14),
                             _FlowActionTile(
                               step: '1',
-                              icon: Icons.store_mall_directory_rounded,
-                              title: 'Go to vendor',
-                              subtitle: 'Open directions to collect the order',
-                              accent: const Color(0xFFFF8A3D),
-                              onTap:
-                                  order.vendorLatitude != null &&
-                                          order.vendorLongitude != null ||
-                                      _hasAddress(_fullVendorAddress(order))
-                                  ? () => _openDirections(
-                                      address: _fullVendorAddress(order),
-                                      latitude: order.vendorLatitude,
-                                      longitude: order.vendorLongitude,
-                                      conflictLatitude: order.customerLatitude,
-                                      conflictLongitude:
-                                          order.customerLongitude,
-                                    )
-                                  : null,
-                              disabledLabel: 'Vendor address not available',
-                            ),
-                            const SizedBox(height: 10),
-                            _FlowArrow(color: pickupFlowColor),
-                            const SizedBox(height: 10),
-                            _FlowActionTile(
-                              step: '2',
                               icon: Icons.inventory_2_outlined,
                               title: 'Confirm pickup',
                               subtitle:
@@ -460,7 +437,7 @@ class _ActiveOrderScreenState extends State<ActiveOrderScreen> {
                             _FlowArrow(color: pickupFlowColor),
                             const SizedBox(height: 10),
                             _FlowActionTile(
-                              step: '3',
+                              step: '2',
                               icon: Icons.directions_car_outlined,
                               title: 'Out for delivery',
                               subtitle: 'Tap when heading to customer location',
@@ -507,7 +484,7 @@ class _ActiveOrderScreenState extends State<ActiveOrderScreen> {
                             _FlowArrow(color: pickupFlowColor),
                             const SizedBox(height: 10),
                             _OtpFlowCard(
-                              step: '4',
+                              step: '3',
                               title: 'Verify delivery OTP',
                               subtitle: canEnterOtp
                                   ? 'Enter the OTP when the order is ready to complete delivery.'
@@ -528,7 +505,7 @@ class _ActiveOrderScreenState extends State<ActiveOrderScreen> {
                             _FlowArrow(color: pickupFlowColor),
                             const SizedBox(height: 10),
                             _FlowActionTile(
-                              step: '5',
+                              step: '4',
                               icon: Icons.local_shipping_rounded,
                               title: 'Mark Delivered',
                               subtitle:
@@ -707,7 +684,22 @@ class _ActiveOrderScreenState extends State<ActiveOrderScreen> {
     );
 
     if (kIsWeb) {
-      await launchUrl(webUri, mode: LaunchMode.externalApplication);
+      ({double latitude, double longitude})? driverLoc;
+      try {
+        driverLoc = await LocationService().currentLocation().timeout(
+          const Duration(seconds: 4),
+        );
+      } catch (_) {
+        driverLoc = await LocationService().cachedNearbyLocation();
+      }
+      final targetUri = driverLoc != null
+          ? Uri.parse(
+              'https://www.google.com/maps/dir/?api=1&origin=${driverLoc.latitude},${driverLoc.longitude}&destination=$destination&travelmode=driving',
+            )
+          : Uri.parse(
+              'https://www.google.com/maps/search/?api=1&query=$destination',
+            );
+      await launchUrl(targetUri, mode: LaunchMode.externalApplication);
       return;
     }
 
