@@ -8,6 +8,7 @@ import '../../core/utils/network_image_url.dart';
 import '../../models/product_model.dart';
 import '../../models/order_model.dart';
 import '../../providers/app_state.dart';
+import '../../services/api_service.dart';
 import '../../services/invoice_pdf_service.dart';
 import '../../widgets/toast_widget.dart';
 import '../app_page.dart';
@@ -41,7 +42,6 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
   bool _loadingGuestOrders = false;
   String? _guestLookupError;
   Map<String, dynamic>? _trackedGuestOrder;
-  final _guestOrderIdCtrl = TextEditingController();
   final _guestPhoneCtrl = TextEditingController();
 
   @override
@@ -68,17 +68,14 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
   }
 
   void _prefillGuestLookup(AppState state) {
-    if (_guestOrderIdCtrl.text.isEmpty && state.guestOrderRefs.isNotEmpty) {
-      _guestOrderIdCtrl.text =
-          (state.guestOrderRefs.first['id'] ?? '').toString();
-    }
     if (_guestPhoneCtrl.text.isEmpty) {
-      final phone = (state.guestDetails?['phone'] ??
-              (state.guestOrderRefs.isNotEmpty
-                  ? state.guestOrderRefs.first['phone']
-                  : '') ??
-              '')
-          .toString();
+      final phone =
+          (state.guestDetails?['phone'] ??
+                  (state.guestOrderRefs.isNotEmpty
+                      ? state.guestOrderRefs.first['phone']
+                      : '') ??
+                  '')
+              .toString();
       _guestPhoneCtrl.text = state.normalizeGuestPhone(phone);
     }
   }
@@ -89,10 +86,16 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
       setState(() => _loadingGuestOrders = true);
     }
     try {
-      final list = await state.loadGuestOrdersList();
+      final phone = state.normalizeGuestPhone(_guestPhoneCtrl.text);
+      final list = phone.length == 10
+          ? await state.fetchGuestOrdersByPhone(phone)
+          : await state.loadGuestOrdersList();
       if (mounted) {
         setState(() {
           _guestOrders = list;
+          if (_trackedGuestOrder == null && list.isNotEmpty) {
+            _trackedGuestOrder = list.first;
+          }
           _loadingGuestOrders = false;
         });
       }
@@ -103,11 +106,10 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
 
   Future<void> _trackGuestOrder() async {
     final state = context.read<AppState>();
-    final orderId = _guestOrderIdCtrl.text.trim();
     final phone = state.normalizeGuestPhone(_guestPhoneCtrl.text);
-    if (orderId.isEmpty || phone.length != 10) {
+    if (phone.length != 10) {
       setState(() {
-        _guestLookupError = 'Enter a valid Order ID and 10-digit mobile number.';
+        _guestLookupError = 'Enter a valid 10-digit mobile number.';
       });
       return;
     }
@@ -116,18 +118,26 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
       _guestLookupError = null;
     });
     try {
-      final data = await state.fetchGuestOrder(orderId: orderId, phone: phone);
+      final list = await state.fetchGuestOrdersByPhone(phone);
       if (mounted) {
         setState(() {
-          _trackedGuestOrder = data;
+          _guestOrders = list;
+          _trackedGuestOrder = list.isNotEmpty ? list.first : null;
+          _guestLookupError = list.isEmpty
+              ? 'No guest orders found for this mobile number.'
+              : null;
           _loadingGuestOrders = false;
         });
       }
     } catch (e) {
       if (mounted) {
+        final msg = e is ApiException
+            ? (e.statusCode == 404
+                  ? 'No guest orders found for this mobile number.'
+                  : e.message)
+            : 'Unable to track order. Please try again.';
         setState(() {
-          _guestLookupError =
-              'Order not found. Use the same device where you placed this order and enter the checkout mobile number.';
+          _guestLookupError = msg;
           _loadingGuestOrders = false;
         });
       }
@@ -137,7 +147,6 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
   @override
   void dispose() {
     _refreshTimer?.cancel();
-    _guestOrderIdCtrl.dispose();
     _guestPhoneCtrl.dispose();
     super.dispose();
   }
@@ -162,7 +171,6 @@ class _MyOrdersScreenState extends State<MyOrdersScreen> {
           builder: (context, state, _) {
             if (state.isGuest) {
               return _GuestOrdersSection(
-                orderIdCtrl: _guestOrderIdCtrl,
                 phoneCtrl: _guestPhoneCtrl,
                 loading: _loadingGuestOrders,
                 errorText: _guestLookupError,
@@ -320,9 +328,7 @@ class _OrderTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(20),
           onTap: () => Navigator.push(
             context,
-            MaterialPageRoute(
-              builder: (_) => OrderDetailsScreen(order: order),
-            ),
+            MaterialPageRoute(builder: (_) => OrderDetailsScreen(order: order)),
           ),
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -699,7 +705,9 @@ class OrderDetailsScreen extends StatelessWidget {
                                 LiveOrderTrackingScreen.routeName,
                                 arguments: live,
                               ),
-                              icon: const Icon(Icons.location_searching_rounded),
+                              icon: const Icon(
+                                Icons.location_searching_rounded,
+                              ),
                               label: const Text('Track delivery'),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: _kOrange,
@@ -2174,7 +2182,6 @@ class _StatusPill extends StatelessWidget {
 
 class _GuestOrdersSection extends StatelessWidget {
   const _GuestOrdersSection({
-    required this.orderIdCtrl,
     required this.phoneCtrl,
     required this.loading,
     required this.errorText,
@@ -2184,7 +2191,6 @@ class _GuestOrdersSection extends StatelessWidget {
     required this.onSelectOrder,
   });
 
-  final TextEditingController orderIdCtrl;
   final TextEditingController phoneCtrl;
   final bool loading;
   final String? errorText;
@@ -2218,21 +2224,10 @@ class _GuestOrdersSection extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               const Text(
-                'Enter your Order ID and the mobile number used at checkout.',
+                'Enter the 10-digit mobile number used at checkout.',
                 style: TextStyle(fontSize: 12, color: _kGrey),
               ),
               const SizedBox(height: 12),
-              TextField(
-                controller: orderIdCtrl,
-                decoration: InputDecoration(
-                  labelText: 'Order ID',
-                  isDense: true,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
               TextField(
                 controller: phoneCtrl,
                 keyboardType: TextInputType.phone,
@@ -2322,20 +2317,49 @@ class _GuestOrderCard extends StatelessWidget {
   final bool expanded;
   final VoidCallback? onTap;
 
-  static const _steps = ['placed', 'confirmed', 'packed', 'shipped', 'delivered'];
+  static const _steps = [
+    'placed',
+    'confirmed',
+    'packed',
+    'shipped',
+    'delivered',
+  ];
+
+  static int _trackingStepIndex(String value) {
+    final status = value.toLowerCase().replaceAll(RegExp(r'[_-]+'), ' ').trim();
+    if (status.isEmpty) return 0;
+    if (status.contains('deliver') || status.contains('complete')) return 4;
+    if (status.contains('ship') ||
+        status.contains('dispatch') ||
+        status.contains('out for') ||
+        status.contains('transit') ||
+        status.contains('picked')) {
+      return 3;
+    }
+    if (status.contains('pack') || status.contains('ready')) return 2;
+    if (status.contains('confirm') ||
+        status.contains('accept') ||
+        status.contains('process') ||
+        status.contains('prepar') ||
+        status.contains('waiting')) {
+      return 1;
+    }
+    return 0;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final orderNumber = (data['orderNumber'] ?? data['id'] ?? '').toString();
+    final orderNumber =
+        (data['orderNumber'] ?? data['invoiceNumber'] ?? data['id'] ?? data['_id'] ?? '')
+            .toString();
     final status = (data['status'] ?? 'placed').toString().toLowerCase();
     final total = (data['total'] as num?)?.toDouble() ?? 0;
     final paymentMethod = (data['paymentMethod'] ?? 'Online').toString();
     final paymentStatus = (data['paymentStatus'] ?? '').toString();
     final deliveryOtp = (data['deliveryOtp'] ?? '').toString();
-    final items = (data['items'] as List<dynamic>? ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .toList();
-    final currentStep = _steps.indexOf(status);
+    final rawItems = (data['items'] ?? data['products']) as List<dynamic>? ?? const [];
+    final items = rawItems.whereType<Map<String, dynamic>>().toList();
+    final currentStep = _trackingStepIndex(status);
 
     return InkWell(
       onTap: onTap,
@@ -2462,6 +2486,19 @@ class _GuestOrderCard extends StatelessWidget {
                     ),
                   ),
               ],
+            ],
+            if (status == 'delivered') ...[
+              const SizedBox(height: 12),
+              _DownloadInvoiceButton(
+                order: OrderModel.fromJson({
+                  ...data,
+                  if (data['products'] == null && data['items'] is List)
+                    'products': data['items'],
+                  if (data['invoiceNumber'] == null &&
+                      data['orderNumber'] != null)
+                    'invoiceNumber': data['orderNumber'],
+                }),
+              ),
             ],
           ],
         ),

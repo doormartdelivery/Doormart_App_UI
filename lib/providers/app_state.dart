@@ -4025,6 +4025,27 @@ class AppState extends ChangeNotifier {
     return createdOrders.first;
   }
 
+  Future<List<Map<String, dynamic>>> fetchGuestOrdersByPhone(
+    String phone,
+  ) async {
+    final activeGuestToken = await ensureGuestToken();
+    final normalizedPhone = normalizeGuestPhone(phone);
+    final encodedPhone = Uri.encodeComponent(normalizedPhone);
+    final data = await apiService.get(
+      '/guest/orders?phone=$encodedPhone',
+      headers: {'x-guest-checkout-token': activeGuestToken},
+    );
+    if (data is Map<String, dynamic> && data['orders'] is List) {
+      return (data['orders'] as List<dynamic>)
+          .whereType<Map<String, dynamic>>()
+          .toList();
+    }
+    if (data is List) {
+      return data.whereType<Map<String, dynamic>>().toList();
+    }
+    return const [];
+  }
+
   Future<Map<String, dynamic>> fetchGuestOrder({
     required String orderId,
     required String phone,

@@ -166,11 +166,11 @@ class OrderModel {
       vendorId: json['vendorId']?.toString() ?? 'main',
       scheduledFor: _parseDateTime(json['scheduledFor']),
       address: addressText,
-      customerName: json['customerName']?.toString() ?? '',
+      customerName: _resolveCustomerName(json),
       customerAddress: structuredAddress.isNotEmpty
           ? structuredAddress
           : json['customerAddress']?.toString() ?? '',
-      customerPhone: json['customerPhone']?.toString() ?? '',
+      customerPhone: _resolveCustomerPhone(json),
       deliveryPersonId: deliveryPersonMap == null
           ? rawDeliveryPerson?.toString()
           : deliveryPersonMap['_id']?.toString() ??
@@ -241,4 +241,54 @@ OrderStatus _statusFromJson(String? status) {
     'CANCELLED' || 'cancelled' => OrderStatus.cancelled,
     _ => OrderStatus.placed,
   };
+}
+
+String _resolveCustomerName(Map<String, dynamic> json) {
+  final rawCustomer = (json['customerName'] ?? '').toString().trim();
+  if (rawCustomer.isNotEmpty &&
+      rawCustomer.toLowerCase() != 'customer' &&
+      rawCustomer.toLowerCase() != 'guest') {
+    return rawCustomer;
+  }
+  final userMap = json['user'] is Map<String, dynamic>
+      ? json['user'] as Map<String, dynamic>
+      : null;
+  final guestMap = json['guestDetails'] is Map<String, dynamic>
+      ? json['guestDetails'] as Map<String, dynamic>
+      : null;
+  final addressMap = json['address'] is Map<String, dynamic>
+      ? json['address'] as Map<String, dynamic>
+      : null;
+  for (final candidate in [
+    userMap?['name'],
+    guestMap?['name'],
+    json['guestName'],
+    addressMap?['name'],
+    rawCustomer,
+  ]) {
+    final text = (candidate ?? '').toString().trim();
+    if (text.isNotEmpty) return text;
+  }
+  return '';
+}
+
+String _resolveCustomerPhone(Map<String, dynamic> json) {
+  final rawPhone = (json['customerPhone'] ?? '').toString().trim();
+  if (rawPhone.isNotEmpty) return rawPhone;
+  final userMap = json['user'] is Map<String, dynamic>
+      ? json['user'] as Map<String, dynamic>
+      : null;
+  final guestMap = json['guestDetails'] is Map<String, dynamic>
+      ? json['guestDetails'] as Map<String, dynamic>
+      : null;
+  for (final candidate in [
+    userMap?['phone'],
+    guestMap?['phone'],
+    json['guestPhone'],
+    json['phone'],
+  ]) {
+    final text = (candidate ?? '').toString().trim();
+    if (text.isNotEmpty) return text;
+  }
+  return '';
 }

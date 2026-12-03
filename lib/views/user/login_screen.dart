@@ -494,8 +494,7 @@ class _LoginScreenState extends State<LoginScreen>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const _BackBtn(),
-            const SizedBox(height: 6),
+            const SizedBox(height: 12),
             const Padding(
               padding: EdgeInsets.only(left: 6),
               child: _BrandLogo(),
@@ -691,7 +690,7 @@ class _LoginScreenState extends State<LoginScreen>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const _BackBtn(),
+            const SizedBox(height: 12),
             SizedBox(
               height: 178,
               child: Stack(
@@ -978,41 +977,6 @@ class _Illustration extends StatelessWidget {
             ],
           );
         },
-      ),
-    );
-  }
-}
-
-class _BackBtn extends StatelessWidget {
-  const _BackBtn();
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 4, top: 4),
-      child: GestureDetector(
-        onTap: () => Navigator.maybePop(context),
-        child: Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            shape: BoxShape.circle,
-            boxShadow: [
-              const BoxShadow(color: _kEdge, offset: Offset(0, 3)),
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.10),
-                blurRadius: 10,
-                offset: const Offset(0, 5),
-              ),
-            ],
-          ),
-          child: const Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: _kTextDark,
-            size: 18,
-          ),
-        ),
       ),
     );
   }
