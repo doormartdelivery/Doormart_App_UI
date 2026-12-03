@@ -207,8 +207,12 @@ class LocationService {
     );
     if (placemarks.isEmpty) return null;
     final place = placemarks.first;
-    final line1Parts = [place.name, place.street]
-        .whereType<String>()
+    final cleanName = (place.name ?? '').trim();
+    final rawStreet = (place.thoroughfare ?? place.street ?? '').trim();
+    final line1Parts = [
+      if (cleanName.isNotEmpty && !cleanName.contains(',')) cleanName,
+      rawStreet,
+    ]
         .map((part) => part.trim())
         .where((part) => part.isNotEmpty)
         .toSet()

@@ -147,6 +147,49 @@ class _AddEditAddressScreenState extends State<AddEditAddressScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: _capturingLocation
+                                ? null
+                                : _captureLocation,
+                            icon: _capturingLocation
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: _accent,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.my_location_rounded,
+                                    size: 18,
+                                  ),
+                            label: Text(
+                              _capturingLocation
+                                  ? 'Detecting location...'
+                                  : (_latitude != null && _longitude != null
+                                        ? 'Location detected · Tap to refresh'
+                                        : 'Use current location'),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: _accent,
+                              backgroundColor: _accent.withValues(alpha: 0.08),
+                              side: BorderSide(
+                                color: _accent.withValues(alpha: 0.35),
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
                         const Text(
                           'ADDRESS LABEL',
                           style: TextStyle(
@@ -474,7 +517,7 @@ class _AddEditAddressScreenState extends State<AddEditAddressScreen> {
     setState(() => _capturingLocation = true);
     try {
       final location = await LocationService().currentLocation();
-      final details = await LocationService().reverseGeocode(
+      final details = await LocationService().reverseGeocodeParts(
         latitude: location.latitude,
         longitude: location.longitude,
       );
@@ -485,10 +528,13 @@ class _AddEditAddressScreenState extends State<AddEditAddressScreen> {
         _lat.text = location.latitude.toStringAsFixed(6);
         _lng.text = location.longitude.toStringAsFixed(6);
         if (details != null) {
-          // GPS can identify the street/area, city, state and pincode. It
-          // cannot know a user's flat number or private landmark.
-          if (details.address.trim().isNotEmpty) {
-            _area.text = details.address.trim();
+          // GPS cannot know a user's house/flat number, so keep _house for
+          // manual entry and fill AREA / ROAD / STREET cleanly.
+          final area = details.area.trim();
+          final street = details.line1.trim();
+          final areaText = area.isNotEmpty ? area : street;
+          if (areaText.isNotEmpty) {
+            _area.text = areaText;
           }
           if (details.city.trim().isNotEmpty) _city.text = details.city.trim();
           if (details.state.trim().isNotEmpty) {

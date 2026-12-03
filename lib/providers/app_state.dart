@@ -434,9 +434,9 @@ class AppState extends ChangeNotifier {
 
   bool isProductNearUser(ProductModel product) {
     final vendorId = product.vendorId.trim();
-    if (vendorId.isEmpty) return false;
-    if (vendorId == 'main') return true;
-    return nearbyVendorIds.contains(vendorId);
+    // Customers may order from any location. Nearby-vendor data remains useful
+    // for distance labels, but it must not block adding or checking out.
+    return vendorId.isNotEmpty;
   }
 
   Future<void> loadNearbyVendorIds({
@@ -551,10 +551,7 @@ class AppState extends ChangeNotifier {
         loadCheckoutSettings(),
       ]);
       if (token == null) {
-        await Future.wait([
-          _loadGuestCart(),
-          _loadGuestFavorites(),
-        ]);
+        await Future.wait([_loadGuestCart(), _loadGuestFavorites()]);
         unawaited(loadNearbyVendorIds());
       }
       if (token != null && user?.role == UserRoles.user) {
@@ -2231,7 +2228,9 @@ class AppState extends ChangeNotifier {
       final activeGuestToken = await ensureGuestToken();
       final activeGuestDetails =
           guestDetailsOverride ?? guestDetails ?? const <String, dynamic>{};
-      final guestProducts = cart.map((line) => line.toGuestOrderJson()).toList();
+      final guestProducts = cart
+          .map((line) => line.toGuestOrderJson())
+          .toList();
       final checkoutId = await getOrCreateGuestCheckoutId(
         products: guestProducts,
         details: activeGuestDetails,

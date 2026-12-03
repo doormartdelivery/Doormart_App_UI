@@ -2119,7 +2119,10 @@ class _SummaryCard extends StatelessWidget {
                       valueColor: effectiveDeliveryFee <= 0 ? _kGreen : null,
                     ),
                   const SizedBox(height: 10),
-                  _SummaryRow(label: 'GST', value: gstAmount),
+                  _SummaryRow(
+                    label: gstAmount > 0 ? 'GST' : 'GST (Included)',
+                    value: gstAmount,
+                  ),
                   if (appState.freeDeliveryEnabled)
                     Padding(
                       padding: const EdgeInsets.only(top: 12),
