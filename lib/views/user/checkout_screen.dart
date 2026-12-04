@@ -221,7 +221,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
   }
 
-  Future<AddressModel?> _saveAndRefreshGuestSummary(AppState state) async {
+  Future<AddressModel?> _saveAndRefreshGuestSummary(
+    AppState state, {
+    bool silent = false,
+  }) async {
     if (!_isGuestDetailsValid()) {
       showToast(
         context,
@@ -249,6 +252,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     await state.saveGuestDetails(payload);
     final addr = state.guestAddressModel();
     state.selectedAddress = addr;
+    if (silent && state.checkoutSummary != null) {
+      return addr;
+    }
     state.checkoutSummary = null;
     final future = state.loadCheckoutSummary(
       address: addr,
@@ -262,12 +268,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     try {
       await future;
     } catch (e) {
-      if (mounted) {
+      if (!silent && mounted) {
         showToast(context, 'Could not fetch server summary: $e');
       }
       return addr;
     }
-    if (!mounted) return addr;
+    if (silent || !mounted) return addr;
     showToast(context, 'Delivery summary updated');
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollCtrl.hasClients) return;
@@ -381,7 +387,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     setState(() => _processingCod = true);
     try {
       if (state.isGuest) {
-        final guestAddress = await _saveAndRefreshGuestSummary(state);
+        final guestAddress = await _saveAndRefreshGuestSummary(
+          state,
+          silent: true,
+        );
         if (guestAddress == null) return;
         await state.checkoutGuestCod(
           guestDetailsData: _buildGuestDetailsPayload(),
@@ -412,7 +421,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     AddressModel? selectedAddress,
   ) async {
     if (state.isGuest) {
-      final guestAddress = await _saveAndRefreshGuestSummary(state);
+      final guestAddress = await _saveAndRefreshGuestSummary(
+        state,
+        silent: true,
+      );
       if (guestAddress == null) return;
       state.selectedAddress = guestAddress;
     } else {
