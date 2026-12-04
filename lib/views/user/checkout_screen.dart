@@ -170,11 +170,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         _guestLat = location!.latitude;
         _guestLng = location.longitude;
         if (details != null) {
-          if (details.line1.trim().isNotEmpty) {
-            _guestLine1Ctrl.text = details.line1.trim();
-          }
-          if (details.area.trim().isNotEmpty) {
-            _guestAreaCtrl.text = details.area.trim();
+          // Leave House / Flat / Street for manual entry and fill Area / Locality cleanly.
+          final area = details.area.trim();
+          final street = details.line1.trim();
+          final areaText = area.isNotEmpty ? area : street;
+          if (areaText.isNotEmpty) {
+            _guestAreaCtrl.text = areaText;
           }
           if (details.city.trim().isNotEmpty) {
             _guestCityCtrl.text = details.city.trim();
