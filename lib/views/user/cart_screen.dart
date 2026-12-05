@@ -5,7 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/utils/network_image_url.dart';
+import '../../models/product_model.dart';
 import '../../providers/app_state.dart';
+import '../../widgets/product_bottom_sheet.dart';
 import '../../widgets/toast_widget.dart';
 import '../../widgets/product_price_breakdown.dart';
 import '../../widgets/closed_store_overlay.dart';
@@ -49,21 +51,19 @@ class CartScreen extends StatelessWidget {
                   if (state.cart.isEmpty) {
                     return _EmptyCart();
                   }
+                  final showNotice =
+                      state.nearbyLocationUnavailable ||
+                      state.hasUnavailableCartItems ||
+                      state.hasClosedCartItems;
+                  final recPool = _cartRecommendationPool(state);
+                  final showRecs = recPool.isNotEmpty;
+                  final noticeOffset = showNotice ? 1 : 0;
                   return ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                     itemCount:
-                        state.cart.length +
-                        ((state.nearbyLocationUnavailable ||
-                                state.hasUnavailableCartItems ||
-                                state.hasClosedCartItems)
-                            ? 1
-                            : 0),
+                        state.cart.length + noticeOffset + (showRecs ? 1 : 0),
                     separatorBuilder: (_, __) => const SizedBox(height: 12),
                     itemBuilder: (context, index) {
-                      final showNotice =
-                          state.nearbyLocationUnavailable ||
-                          state.hasUnavailableCartItems ||
-                          state.hasClosedCartItems;
                       if (showNotice && index == 0) {
                         return _CartLocationNotice(
                           locationUnavailable: state.nearbyLocationUnavailable,
@@ -72,7 +72,14 @@ class CartScreen extends StatelessWidget {
                           message: state.nearbyLocationMessage,
                         );
                       }
-                      final line = state.cart[showNotice ? index - 1 : index];
+                      final cartIndex = index - noticeOffset;
+                      if (showRecs && cartIndex == state.cart.length) {
+                        return _CartRecommendationsSection(
+                          state: state,
+                          pool: recPool,
+                        );
+                      }
+                      final line = state.cart[cartIndex];
                       final isUnavailable =
                           !state.nearbyVendorsLoading &&
                           !state.nearbyLocationUnavailable &&
@@ -1138,18 +1145,6 @@ class _BottomBar extends StatelessWidget {
                         color: _kTextDark,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'GST included · Delivery at checkout',
-                      maxLines: 2,
-                      textAlign: TextAlign.right,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 11,
-                        color: _kTextMid,
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -1368,6 +1363,555 @@ class _CheckoutButtonState extends State<_CheckoutButton>
                     ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+List<ProductModel> _cartRecommendationPool(AppState state) {
+  final inCartIds = state.cart.map((line) => line.product.id).toSet();
+  final source = state.nearbyProducts.isNotEmpty
+      ? state.nearbyProducts
+      : state.products;
+  return source
+      .where(
+        (p) =>
+            p.id.isNotEmpty &&
+            !inCartIds.contains(p.id) &&
+            p.stock > 0 &&
+            p.vendorIsOpen != false,
+      )
+      .toList(growable: false);
+}
+
+class _CartRecommendationsSection extends StatelessWidget {
+  const _CartRecommendationsSection({
+    required this.state,
+    required this.pool,
+  });
+
+  final AppState state;
+  final List<ProductModel> pool;
+
+  @override
+  Widget build(BuildContext context) {
+    final cartCategories = state.cart
+        .map((line) => line.product.category.trim().toLowerCase())
+        .where((c) => c.isNotEmpty)
+        .toSet();
+
+    final suggested = <ProductModel>[
+      ...pool.where(
+        (p) => cartCategories.contains(p.category.trim().toLowerCase()),
+      ),
+      ...pool.where(
+        (p) => !cartCategories.contains(p.category.trim().toLowerCase()),
+      ),
+    ].take(10).toList(growable: false);
+
+    final suggestedIds = suggested.map((p) => p.id).toSet();
+    final remaining = pool
+        .where((p) => !suggestedIds.contains(p.id))
+        .toList();
+    final quickAddsSource = remaining.isNotEmpty ? remaining : pool.toList();
+    quickAddsSource.sort((a, b) => a.price.compareTo(b.price));
+    final quickAdds = quickAddsSource.take(10).toList(growable: false);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 6),
+        _CartPromoMarquee(
+          freeDeliveryEnabled: state.freeDeliveryEnabled,
+          freeDeliveryThreshold: state.freeDeliveryThreshold,
+        ),
+        const SizedBox(height: 14),
+        if (suggested.isNotEmpty) ...[
+          const _RecommendationHeader(
+            icon: Icons.auto_awesome_rounded,
+            title: 'Suggestions for you',
+          ),
+          const SizedBox(height: 10),
+          _HorizontalProductRow(products: suggested, state: state),
+        ],
+        if (quickAdds.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          const _RecommendationHeader(
+            icon: Icons.flash_on_rounded,
+            title: 'Quick Adds',
+          ),
+          const SizedBox(height: 10),
+          _HorizontalProductRow(products: quickAdds, state: state),
+        ],
+      ],
+    );
+  }
+}
+
+class _RecommendationHeader extends StatelessWidget {
+  const _RecommendationHeader({required this.icon, required this.title});
+
+  final IconData icon;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: _kOrange),
+        const SizedBox(width: 6),
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            color: _kTextDark,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _HorizontalProductRow extends StatelessWidget {
+  const _HorizontalProductRow({required this.products, required this.state});
+
+  final List<ProductModel> products;
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 212,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        itemCount: products.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 10),
+        itemBuilder: (context, index) {
+          final product = products[index];
+          return _RecommendationCard(
+            product: product,
+            onTap: () => showProductBottomSheet(
+              context,
+              product,
+              onAddToCart: (qty, variant) async {
+                final ok = await state.addToCart(
+                  product,
+                  quantity: qty,
+                  unit: variant.unit,
+                  price: variant.price,
+                  discountCost: variant.discountCost,
+                  stock: variant.stock,
+                );
+                if (!context.mounted) return;
+                if (!ok) {
+                  showToast(
+                    context,
+                    state.error ?? 'Unable to add item to cart',
+                  );
+                }
+              },
+            ),
+            onQuickAdd: () async {
+              HapticFeedback.lightImpact();
+              final ok = await state.addToCart(product, quantity: 1);
+              if (!context.mounted) return;
+              showToast(
+                context,
+                ok
+                    ? 'Added ${product.name} to cart'
+                    : (state.error ?? 'Unable to add item'),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _RecommendationCard extends StatelessWidget {
+  const _RecommendationCard({
+    required this.product,
+    required this.onTap,
+    required this.onQuickAdd,
+  });
+
+  final ProductModel product;
+  final VoidCallback onTap;
+  final VoidCallback onQuickAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final imageUrl = NetworkImageUrl.normalize(product.imageUrl);
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 146,
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: _kCard,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFEAEAEA)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  width: double.infinity,
+                  color: const Color(0xFFF9F9F9),
+                  child: imageUrl.isNotEmpty
+                      ? Image.network(
+                          imageUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const Icon(
+                            Icons.shopping_bag_outlined,
+                            color: _kTextMid,
+                            size: 32,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.shopping_bag_outlined,
+                          color: _kTextMid,
+                          size: 32,
+                        ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              product.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: _kTextDark,
+                height: 1.2,
+              ),
+            ),
+            const SizedBox(height: 2),
+            if (product.unit.trim().isNotEmpty)
+              Text(
+                product.unit,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11, color: _kTextMid),
+              ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '₹${product.price.toStringAsFixed(0)}',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w900,
+                      color: _kTextDark,
+                    ),
+                  ),
+                ),
+                GestureDetector(
+                  onTap: onQuickAdd,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _kOrangeLight,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: _kOrange.withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: const Text(
+                      '+ Add',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        color: _kOrange,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CartPromoMarquee extends StatefulWidget {
+  const _CartPromoMarquee({
+    required this.freeDeliveryEnabled,
+    required this.freeDeliveryThreshold,
+  });
+
+  final bool freeDeliveryEnabled;
+  final double freeDeliveryThreshold;
+
+  @override
+  State<_CartPromoMarquee> createState() => _CartPromoMarqueeState();
+}
+
+class _CartPromoMarqueeState extends State<_CartPromoMarquee>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 18),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final freeLabel = widget.freeDeliveryEnabled &&
+            widget.freeDeliveryThreshold > 0
+        ? 'Free delivery ₹${widget.freeDeliveryThreshold.toStringAsFixed(0)}+'
+        : 'Fast delivery';
+
+    final items = <({
+      String asset,
+      String title,
+      String subtitle,
+      List<Color> colors,
+      Color edgeColor,
+    })>[
+      (
+        asset: 'assets/images/banners/coupon_basket.png',
+        title: freeLabel,
+        subtitle: 'SAVE ON ORDER',
+        colors: const [Color(0xFFFF964F), Color(0xFFE8541A)],
+        edgeColor: const Color(0xFFB53708),
+      ),
+      (
+        asset: 'assets/images/banners/grocery_bag.png',
+        title: 'Fresh groceries',
+        subtitle: 'IN MINUTES',
+        colors: const [Color(0xFF22C55E), Color(0xFF0E8A45)],
+        edgeColor: const Color(0xFF08602E),
+      ),
+      (
+        asset: 'assets/images/categories/vegetables.png',
+        title: 'Farm veggies',
+        subtitle: 'PICKED DAILY',
+        colors: const [Color(0xFF14B8A6), Color(0xFF0F766E)],
+        edgeColor: const Color(0xFF0A4F4A),
+      ),
+      (
+        asset: 'assets/images/categories/fruits.png',
+        title: 'Seasonal fruits',
+        subtitle: 'TOP QUALITY',
+        colors: const [Color(0xFFFB7185), Color(0xFFE11D48)],
+        edgeColor: const Color(0xFFA31232),
+      ),
+      (
+        asset: 'assets/images/categories/dairy.png',
+        title: 'Dairy & bread',
+        subtitle: 'COD & UPI',
+        colors: const [Color(0xFF8B5CF6), Color(0xFF5B46D9)],
+        edgeColor: const Color(0xFF3E2DA8),
+      ),
+      (
+        asset: 'assets/images/categories/snacks.png',
+        title: 'Snacks & drinks',
+        subtitle: 'QUICK ADDS',
+        colors: const [Color(0xFFF59E0B), Color(0xFFD97706)],
+        edgeColor: const Color(0xFF9F5303),
+      ),
+    ];
+
+    const cardWidth = 228.0;
+    const cardHeight = 70.0;
+    const cardGap = 12.0;
+    final loopWidth = items.length * (cardWidth + cardGap);
+
+    Widget buildStrip() => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final item in items)
+          Container(
+            width: cardWidth,
+            height: cardHeight + 6,
+            margin: const EdgeInsets.only(right: cardGap),
+            child: Stack(
+              children: [
+                // 3D bottom extrusion ledge
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 5,
+                  height: cardHeight,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: item.edgeColor,
+                      borderRadius: BorderRadius.circular(18),
+                      boxShadow: [
+                        BoxShadow(
+                          color: item.colors.last.withValues(alpha: 0.28),
+                          blurRadius: 10,
+                          offset: const Offset(0, 5),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                // Top 3D face
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  height: cardHeight,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: item.colors,
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.35),
+                        width: 1.2,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        // 3D tilted image pedestal
+                        Transform.rotate(
+                          angle: -0.06,
+                          child: Container(
+                            width: 50,
+                            height: 50,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.18),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(14),
+                              child: Image.asset(
+                                item.asset,
+                                width: 50,
+                                height: 50,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => Icon(
+                                  Icons.local_offer_rounded,
+                                  color: item.colors.last,
+                                  size: 24,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w900,
+                                  color: Colors.white,
+                                  shadows: [
+                                    Shadow(
+                                      color: Color(0x33000000),
+                                      blurRadius: 4,
+                                      offset: Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.22),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  item.subtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.5,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+
+    return SizedBox(
+      height: cardHeight + 14,
+      child: ClipRect(
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            final dx = -(_controller.value * loopWidth);
+            return Stack(
+              children: [
+                Positioned(
+                  left: dx,
+                  top: 0,
+                  bottom: 0,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [buildStrip(), buildStrip()],
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );

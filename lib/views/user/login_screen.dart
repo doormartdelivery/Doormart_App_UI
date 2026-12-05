@@ -792,23 +792,37 @@ class _LoginScreenState extends State<LoginScreen>
 
             const SizedBox(height: 14),
 
-            _PrimaryBtn(
-              label: isPassword
-                  ? 'Login'
-                  : (_otpSent ? 'Verify OTP' : 'Send OTP'),
-              icon: isPassword
-                  ? Icons.login_rounded
-                  : (_otpSent ? Icons.verified_rounded : Icons.send_rounded),
-              loading: _loading,
-              onTap: _login,
+            Row(
+              children: [
+                Expanded(
+                  child: _PrimaryBtn(
+                    label: isPassword
+                        ? 'Login'
+                        : (_otpSent ? 'Verify OTP' : 'Send OTP'),
+                    icon: isPassword
+                        ? Icons.login_rounded
+                        : (_otpSent
+                              ? Icons.verified_rounded
+                              : Icons.send_rounded),
+                    loading: _loading,
+                    onTap: _login,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _GuestBtn(
+                    label: 'Skip Login',
+                    loading: _loading,
+                    onTap: _continueAsGuest,
+                  ),
+                ),
+              ],
             ),
 
             const SizedBox(height: 10),
             const _OrDivider(),
             const SizedBox(height: 10),
             _GoogleBtn(loading: _loading, onTap: _loginWithGoogle),
-            const SizedBox(height: 10),
-            _GuestBtn(loading: _loading, onTap: _continueAsGuest),
             const SizedBox(height: 12),
             _SwitchPrompt(
               question: "Don't have an account? ",
@@ -973,18 +987,30 @@ class _LoginScreenState extends State<LoginScreen>
               onToggle: () => setState(() => _agreed = !_agreed),
             ),
             const SizedBox(height: 14),
-            _PrimaryBtn(
-              label: 'Sign Up',
-              icon: Icons.person_add_alt_1_rounded,
-              loading: _loading,
-              onTap: _signUp,
+            Row(
+              children: [
+                Expanded(
+                  child: _PrimaryBtn(
+                    label: 'Sign Up',
+                    icon: Icons.person_add_alt_1_rounded,
+                    loading: _loading,
+                    onTap: _signUp,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _GuestBtn(
+                    label: 'Skip Sign Up',
+                    loading: _loading,
+                    onTap: _continueAsGuest,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 10),
             const _OrDivider(),
             const SizedBox(height: 10),
             _GoogleBtn(loading: _loading, onTap: _loginWithGoogle),
-            const SizedBox(height: 10),
-            _GuestBtn(loading: _loading, onTap: _continueAsGuest),
             const SizedBox(height: 12),
             _SwitchPrompt(
               question: 'Already have an account? ',
@@ -1750,14 +1776,19 @@ class _GoogleBtn extends StatelessWidget {
 }
 
 class _GuestBtn extends StatelessWidget {
-  const _GuestBtn({required this.loading, required this.onTap});
+  const _GuestBtn({
+    required this.loading,
+    required this.onTap,
+    this.label = 'Continue as Guest',
+  });
   final bool loading;
   final VoidCallback onTap;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
     return _Pill3D(
-      height: 50,
+      height: 56,
       edgeColor: const Color(0xFFF6C9A8),
       shadowColor: _kOrange,
       onTap: loading ? null : onTap,
@@ -1770,20 +1801,31 @@ class _GuestBtn extends StatelessWidget {
         borderRadius: BorderRadius.circular(30),
         border: Border.all(color: _kOrange.withValues(alpha: 0.7), width: 1.4),
       ),
-      child: const Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.person_outline_rounded, color: _kTextDark, size: 26),
-          SizedBox(width: 10),
-          Text(
-            'Continue as Guest',
-            style: TextStyle(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.person_outline_rounded,
               color: _kTextDark,
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
+              size: 20,
             ),
-          ),
-        ],
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _kTextDark,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
