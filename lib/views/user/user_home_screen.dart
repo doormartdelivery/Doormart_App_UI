@@ -1850,10 +1850,13 @@ class _CategoryTileState extends State<_CategoryTile>
       child: ScaleTransition(
         scale: _scale,
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Expanded(
+            SizedBox(
+              width: 86,
+              height: 86,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(22),
+                borderRadius: BorderRadius.circular(18),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -1891,7 +1894,7 @@ class _CategoryTileState extends State<_CategoryTile>
                     // Tinted border ring
                     DecoratedBox(
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(22),
+                        borderRadius: BorderRadius.circular(18),
                         border: Border.all(
                           color: tint.withValues(alpha: 0.45),
                           width: 1.5,
@@ -1998,14 +2001,14 @@ Color _categoryTint(int i) {
 
 double _categorySectionExtent(int count, double screenWidth) {
   if (count <= 0) return 0;
-  const titleH = 54.0;
+  const titleH = 48.0;
   const titleGap = 12.0;
-  const padBottom = 8.0;
+  const padBottom = 6.0;
   const tileW = 86.0;
   const labelGap = 6.0;
-  const labelH = 34.0;
+  const labelH = 30.0;
   const tileH = tileW + labelGap + labelH;
-  return titleH + titleGap + tileH + padBottom + 8;
+  return titleH + titleGap + tileH + padBottom;
 }
 
 class _CategoryCollapsingDelegate extends SliverPersistentHeaderDelegate {
