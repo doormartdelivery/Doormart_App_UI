@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
+import '../../core/utils/network_image_url.dart';
 import '../../providers/app_state.dart';
 import '../../widgets/bottom_nav_bar.dart';
 
@@ -14,10 +14,55 @@ const _kTextDark = Color(0xFF1A1A1A);
 const _kTextMid = Color(0xFF667064);
 const _kBorder = Color(0xFFE3E8DF);
 
-class NotificationScreen extends StatelessWidget {
+class NotificationScreen extends StatefulWidget {
   const NotificationScreen({super.key});
 
   static const routeName = '/notifications';
+
+  @override
+  State<NotificationScreen> createState() => _NotificationScreenState();
+}
+
+class _NotificationScreenState extends State<NotificationScreen> {
+  Future<List<dynamic>>? _notificationsFuture;
+  String? _loadedForToken;
+
+  Future<List<dynamic>> _fetchNotifications(AppState state) {
+    if (state.isGuest || state.token == null) {
+      return Future.value(const <dynamic>[]);
+    }
+    final role = state.user?.role ?? UserRoles.user;
+    return state.notificationsForRole(role);
+  }
+
+  Future<void> _reload(AppState state) async {
+    final future = _fetchNotifications(state);
+    setState(() {
+      _notificationsFuture = future;
+      _loadedForToken = state.token;
+    });
+    await future;
+  }
+
+  Future<void> _markAsRead(
+    AppState state,
+    Map<String, dynamic> item,
+  ) async {
+    final id = (item['_id'] ?? item['id'])?.toString();
+    final isUnread = item['read'] != true && item['isRead'] != true;
+    if (id == null || id.isEmpty || !isUnread || state.token == null) return;
+    try {
+      await state.apiService.patch(
+        '/notifications/$id/read',
+        token: state.token,
+        body: const <String, dynamic>{},
+      );
+      if (!mounted) return;
+      await _reload(state);
+    } catch (_) {
+      // Non-blocking: keep UI responsive even if mark-read fails.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -27,110 +72,137 @@ class NotificationScreen extends StatelessWidget {
       body: SafeArea(
         child: Consumer<AppState>(
           builder: (context, state, _) {
-            final future = state.isGuest
-                ? Future.value(const <dynamic>[])
-                : state.notificationsForRole(UserRoles.user);
+            if (_notificationsFuture == null || _loadedForToken != state.token) {
+              _loadedForToken = state.token;
+              _notificationsFuture = _fetchNotifications(state);
+            }
             return FutureBuilder<List<dynamic>>(
-              future: future,
+              future: _notificationsFuture,
               builder: (context, snapshot) {
                 final notifications = snapshot.data ?? const [];
-                return CustomScrollView(
-                  slivers: [
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                        child: Row(
-                          children: [
-                            GestureDetector(
-                              onTap: () => Navigator.maybePop(context),
-                              child: Container(
-                                width: 42,
-                                height: 42,
-                                decoration: BoxDecoration(
-                                  color: _kCard,
-                                  borderRadius: BorderRadius.circular(14),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.07,
+                final loading =
+                    snapshot.connectionState == ConnectionState.waiting;
+                final unreadCount = notifications
+                    .whereType<Map<String, dynamic>>()
+                    .where((item) {
+                      return item['read'] != true && item['isRead'] != true;
+                    })
+                    .length;
+
+                return RefreshIndicator(
+                  color: _kOrange,
+                  onRefresh: () => _reload(state),
+                  child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                          child: Row(
+                            children: [
+                              GestureDetector(
+                                onTap: () => Navigator.maybePop(context),
+                                child: Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                    color: _kCard,
+                                    borderRadius: BorderRadius.circular(14),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withValues(
+                                          alpha: 0.07,
+                                        ),
+                                        blurRadius: 10,
+                                        offset: const Offset(0, 4),
                                       ),
-                                      blurRadius: 10,
-                                      offset: const Offset(0, 4),
-                                    ),
-                                  ],
-                                ),
-                                child: const Icon(
-                                  Icons.chevron_left_rounded,
-                                  size: 26,
-                                  color: _kTextDark,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            const Expanded(
-                              child: Text(
-                                'Notifications',
-                                style: TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w900,
-                                  color: _kTextDark,
-                                  letterSpacing: -0.3,
-                                ),
-                              ),
-                            ),
-                            Container(
-                              width: 42,
-                              height: 42,
-                              decoration: BoxDecoration(
-                                color: _kCard,
-                                borderRadius: BorderRadius.circular(14),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.07),
-                                    blurRadius: 10,
-                                    offset: const Offset(0, 4),
+                                    ],
                                   ),
-                                ],
+                                  child: const Icon(
+                                    Icons.chevron_left_rounded,
+                                    size: 26,
+                                    color: _kTextDark,
+                                  ),
+                                ),
                               ),
-                              child: const Icon(
-                                Icons.notifications_active_rounded,
-                                size: 22,
-                                color: _kOrange,
+                              const SizedBox(width: 12),
+                              const Expanded(
+                                child: Text(
+                                  'Notifications',
+                                  style: TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w900,
+                                    color: _kTextDark,
+                                    letterSpacing: -0.3,
+                                  ),
+                                ),
                               ),
-                            ),
-                          ],
+                              GestureDetector(
+                                onTap: loading ? null : () => _reload(state),
+                                child: Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                    color: _kCard,
+                                    borderRadius: BorderRadius.circular(14),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withValues(
+                                          alpha: 0.07,
+                                        ),
+                                        blurRadius: 10,
+                                        offset: const Offset(0, 4),
+                                      ),
+                                    ],
+                                  ),
+                                  child: const Icon(
+                                    Icons.refresh_rounded,
+                                    size: 22,
+                                    color: _kOrange,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                    const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: _SummaryCard(
-                          total: notifications.length,
-                          unread: notifications.length,
-                          loading:
-                              snapshot.connectionState != ConnectionState.done,
+                      const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: _SummaryCard(
+                            total: notifications.length,
+                            unread: unreadCount,
+                            loading: loading,
+                          ),
                         ),
                       ),
-                    ),
-                    const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: _InfoStrip(),
+                      const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: _InfoStrip(),
+                        ),
                       ),
-                    ),
-                    const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + bottomInset),
-                      sliver: _NotificationList(
-                        notifications: notifications,
-                        loading:
-                            snapshot.connectionState != ConnectionState.done,
+                      const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          0,
+                          16,
+                          16 + bottomInset,
+                        ),
+                        sliver: _NotificationList(
+                          notifications: notifications,
+                          loading: loading,
+                          hasError: snapshot.hasError,
+                          isGuest: state.isGuest,
+                          onRetry: () => _reload(state),
+                          onTapItem: (item) => _markAsRead(state, item),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 );
               },
             );
@@ -250,10 +322,21 @@ class _InfoStrip extends StatelessWidget {
 }
 
 class _NotificationList extends StatelessWidget {
-  const _NotificationList({required this.notifications, required this.loading});
+  const _NotificationList({
+    required this.notifications,
+    required this.loading,
+    required this.hasError,
+    required this.isGuest,
+    required this.onRetry,
+    required this.onTapItem,
+  });
 
   final List<dynamic> notifications;
   final bool loading;
+  final bool hasError;
+  final bool isGuest;
+  final VoidCallback onRetry;
+  final ValueChanged<Map<String, dynamic>> onTapItem;
 
   @override
   Widget build(BuildContext context) {
@@ -262,6 +345,45 @@ class _NotificationList extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.only(top: 40),
           child: Center(child: CircularProgressIndicator(color: _kOrange)),
+        ),
+      );
+    }
+
+    if (hasError && notifications.isEmpty) {
+      return SliverToBoxAdapter(
+        child: Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: _kCard,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: _kBorder),
+          ),
+          child: Column(
+            children: [
+              const Icon(Icons.error_outline_rounded, size: 42, color: _kOrange),
+              const SizedBox(height: 12),
+              const Text(
+                'Unable to load notifications',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: _kTextDark,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Pull down or tap retry to check your latest alerts.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: _kTextMid, height: 1.4),
+              ),
+              const SizedBox(height: 14),
+              FilledButton(
+                onPressed: onRetry,
+                style: FilledButton.styleFrom(backgroundColor: _kOrange),
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -275,23 +397,25 @@ class _NotificationList extends StatelessWidget {
             borderRadius: BorderRadius.circular(24),
             border: Border.all(color: _kBorder),
           ),
-          child: const Column(
+          child: Column(
             children: [
-              Icon(Icons.notifications_off_rounded, size: 42, color: _kTextMid),
-              SizedBox(height: 12),
+              const Icon(Icons.notifications_off_rounded, size: 42, color: _kTextMid),
+              const SizedBox(height: 12),
               Text(
-                'No notifications yet',
-                style: TextStyle(
+                isGuest ? 'Sign in to view notifications' : 'No notifications yet',
+                style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
                   color: _kTextDark,
                 ),
               ),
-              SizedBox(height: 6),
+              const SizedBox(height: 6),
               Text(
-                'When you receive order updates or offers, they will show here.',
+                isGuest
+                    ? 'Order updates, offers, and delivery alerts will appear here once you sign in.'
+                    : 'When you receive order updates or offers, they will show here.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: _kTextMid, height: 1.4),
+                style: const TextStyle(color: _kTextMid, height: 1.4),
               ),
             ],
           ),
@@ -301,13 +425,18 @@ class _NotificationList extends StatelessWidget {
 
     return SliverList.separated(
       itemCount: notifications.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (context, index) {
-        final item = notifications[index] as Map<String, dynamic>;
+        final raw = notifications[index];
+        if (raw is! Map) return const SizedBox.shrink();
+        final item = Map<String, dynamic>.from(raw);
         final title = item['title'] as String? ?? 'Notification';
         final body =
             item['body'] as String? ?? item['message'] as String? ?? '';
-        final createdAt = _formatTimestamp(item['createdAt'] ?? item['sentAt']);
+        final imageUrl = NetworkImageUrl.normalize(
+          item['imageUrl']?.toString(),
+        );
+        final createdAt = _formatTimestamp(item['sentAt'] ?? item['createdAt']);
         final isUnread = item['read'] != true && item['isRead'] != true;
         final type =
             (item['type'] as String? ??
@@ -316,12 +445,16 @@ class _NotificationList extends StatelessWidget {
                 .replaceAll('_', ' ')
                 .toUpperCase();
 
-        return _NotificationCard(
-          title: title,
-          body: body,
-          createdAt: createdAt,
-          unread: isUnread,
-          type: type,
+        return GestureDetector(
+          onTap: () => onTapItem(item),
+          child: _NotificationCard(
+            title: title,
+            body: body,
+            imageUrl: imageUrl,
+            createdAt: createdAt,
+            unread: isUnread,
+            type: type,
+          ),
         );
       },
     );
@@ -332,6 +465,7 @@ class _NotificationCard extends StatelessWidget {
   const _NotificationCard({
     required this.title,
     required this.body,
+    required this.imageUrl,
     required this.createdAt,
     required this.unread,
     required this.type,
@@ -339,6 +473,7 @@ class _NotificationCard extends StatelessWidget {
 
   final String title;
   final String body;
+  final String imageUrl;
   final String createdAt;
   final bool unread;
   final String type;
@@ -420,15 +555,30 @@ class _NotificationCard extends StatelessWidget {
                       ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  body,
-                  style: const TextStyle(
-                    color: _kTextMid,
-                    fontSize: 13,
-                    height: 1.45,
+                if (body.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    body,
+                    style: const TextStyle(
+                      color: _kTextMid,
+                      fontSize: 13,
+                      height: 1.45,
+                    ),
                   ),
-                ),
+                ],
+                if (imageUrl.startsWith('http')) ...[
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.network(
+                      imageUrl,
+                      height: 130,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 Row(
                   children: [
