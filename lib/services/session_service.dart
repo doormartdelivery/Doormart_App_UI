@@ -27,6 +27,7 @@ class SessionService {
   static const _guestDetailsKey = 'doormart_guest_details';
   static const _guestOrdersKey = 'doormart_guest_orders';
   static const _guestCheckoutIdKey = 'doormart_guest_checkout_id';
+  static const _lastBulkOrderKey = 'doormart_last_bulk_order';
 
   final FlutterSecureStorage _secureStorage;
   SharedPreferences? _prefs;
@@ -254,5 +255,21 @@ class SessionService {
   Future<void> clearGuestCheckoutId() async {
     final prefs = await _sharedPrefs;
     await prefs.remove(_guestCheckoutIdKey);
+  }
+
+  Future<void> saveLastBulkOrder(Map<String, dynamic> data) async {
+    final prefs = await _sharedPrefs;
+    await prefs.setString(_lastBulkOrderKey, jsonEncode(data));
+  }
+
+  Future<Map<String, dynamic>?> getLastBulkOrder() async {
+    final prefs = await _sharedPrefs;
+    final raw = prefs.getString(_lastBulkOrderKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) return decoded;
+    } catch (_) {}
+    return null;
   }
 }

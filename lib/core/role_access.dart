@@ -4,6 +4,7 @@ class RoleAccess {
   static const _customerOnlyRoutes = {
     '/',
     '/cart',
+    '/bulk-order',
     '/checkout',
     '/address',
     '/address/edit',

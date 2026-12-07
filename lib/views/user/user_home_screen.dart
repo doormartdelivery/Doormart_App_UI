@@ -20,6 +20,7 @@ import '../../widgets/out_of_stock_badge.dart';
 import '../../widgets/toast_widget.dart';
 import '../../features/customer/search/voice_search_widget.dart';
 import '../../features/operations/services/location_service.dart';
+import 'bulk_order_screen.dart';
 import 'cart_screen.dart';
 import 'nearby_shops_screen.dart';
 import 'product_category_screen.dart';
@@ -285,7 +286,20 @@ class _UserHomeScreenState extends State<UserHomeScreen>
                 Positioned(
                   right: 16,
                   bottom: 106 + bottomInset,
-                  child: _WhatsAppFab(onTap: _openWhatsAppSupport),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      _BulkOrderFab(
+                        onTap: () => Navigator.pushNamed(
+                          context,
+                          BulkOrderScreen.routeName,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _WhatsAppFab(onTap: _openWhatsAppSupport),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -761,6 +775,180 @@ class _WhatsAppFabState extends State<_WhatsAppFab>
   }
 }
 
+class _BulkOrderFab extends StatefulWidget {
+  const _BulkOrderFab({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  State<_BulkOrderFab> createState() => _BulkOrderFabState();
+}
+
+class _BulkOrderFabState extends State<_BulkOrderFab>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2200),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final t = Curves.easeInOut.transform(_controller.value);
+        final floatY = -4.0 * t;
+        final scale = 1.0 + (t * 0.04);
+        return Transform.translate(
+          offset: Offset(0, floatY),
+          child: Transform.scale(
+            scale: scale,
+            child: GestureDetector(
+              onTap: widget.onTap,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: const Color(0xFFFED7AA)),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFFEA580C).withValues(
+                            alpha: 0.22 + (t * 0.14),
+                          ),
+                          blurRadius: 14,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        CircleAvatar(
+                          radius: 3.5,
+                          backgroundColor: Color(0xFFF97316),
+                        ),
+                        SizedBox(width: 6),
+                        Text(
+                          'Bulk Order',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF431407),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 58,
+                    height: 64,
+                    child: Stack(
+                      children: [
+                        // 3D bottom depth shadow
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          top: 6,
+                          height: 56,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF7C2D12),
+                              borderRadius: BorderRadius.circular(19),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(0xFFF97316).withValues(
+                                    alpha: 0.45 + (t * 0.35),
+                                  ),
+                                  blurRadius: 20 + (t * 14),
+                                  spreadRadius: 2 + (t * 3),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        // 3D glowing orb face
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          top: 0,
+                          height: 56,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              gradient: const RadialGradient(
+                                center: Alignment(-0.35, -0.45),
+                                radius: 0.95,
+                                colors: [
+                                  Color(0xFFFFD9A8),
+                                  Color(0xFFFB923C),
+                                  Color(0xFFEA580C),
+                                  Color(0xFF9A3412),
+                                ],
+                              ),
+                              borderRadius: BorderRadius.circular(19),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.55),
+                                width: 1.3,
+                              ),
+                            ),
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                // Top glossy reflection
+                                Positioned(
+                                  top: 3,
+                                  left: 6,
+                                  right: 6,
+                                  height: 18,
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(14),
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [
+                                          Colors.white.withValues(alpha: 0.45),
+                                          Colors.white.withValues(alpha: 0.0),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const Icon(
+                                  Icons.inventory_2_rounded,
+                                  color: Colors.white,
+                                  size: 27,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 // ─── Sticky Search Delegate ───────────────────────────────────────────────────
 
 class _SearchBarDelegate extends SliverPersistentHeaderDelegate {
@@ -904,7 +1092,16 @@ class _HomeHeader extends StatelessWidget {
                     ],
                   ),
                 ),
-                // Cart + Profile
+                // Bulk Order + Cart + Profile
+                Tooltip(
+                  message: 'Bulk Order',
+                  child: _IconBtn(
+                    icon: Icons.inventory_2_rounded,
+                    onTap: () =>
+                        Navigator.pushNamed(ctx, BulkOrderScreen.routeName),
+                  ),
+                ),
+                const SizedBox(width: 6),
                 _IconBtn(
                   icon: Icons.shopping_bag_rounded,
                   onTap: () => Navigator.pushNamed(ctx, CartScreen.routeName),

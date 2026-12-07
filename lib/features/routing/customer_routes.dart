@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../views/user/address_screen.dart';
+import '../../views/user/bulk_order_screen.dart';
 import '../../views/user/cart_screen.dart';
 import '../../views/user/checkout_screen.dart';
 import '../../views/user/forgot_password_screen.dart';
@@ -36,6 +37,7 @@ class CustomerRoutes {
     ProductDetailsScreen.routeName: (_) => const ProductDetailsScreen(),
     ProductCategoryScreen.routeName: (_) => const ProductCategoryScreen(),
     CartScreen.routeName: (_) => const CartScreen(),
+    BulkOrderScreen.routeName: (_) => const BulkOrderScreen(),
     CheckoutScreen.routeName: (_) => const CheckoutScreen(),
     PaymentScreen.routeName: (_) => const PaymentScreen(),
     OrderSuccessScreen.routeName: (_) => const OrderSuccessScreen(),

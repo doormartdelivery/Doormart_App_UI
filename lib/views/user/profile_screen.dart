@@ -8,6 +8,7 @@ import '../../widgets/bottom_nav_bar.dart';
 import '../../widgets/toast_widget.dart';
 import 'login_screen.dart';
 import 'address_screen.dart';
+import 'bulk_order_screen.dart';
 import 'help_support_screen.dart';
 import 'my_orders_screen.dart';
 import 'notification_screen.dart';
@@ -128,6 +129,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
             // ── Section: Preferences ─────────────────────────────────────
             const _SectionLabel('Preferences'),
             const SizedBox(height: 10),
+
+            _MenuTile(
+              icon: Icons.inventory_2_rounded,
+              iconBg: const Color(0xFFFFF7ED),
+              iconColor: const Color(0xFFE8541A),
+              title: 'Bulk Order Request',
+              subtitle: 'Request custom quotes for large orders',
+              onTap: () =>
+                  Navigator.pushNamed(context, BulkOrderScreen.routeName),
+            ),
 
             _MenuTile(
               icon: Icons.help_outline_rounded,
