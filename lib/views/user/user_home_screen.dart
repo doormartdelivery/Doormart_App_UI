@@ -1693,6 +1693,67 @@ class _SectionTitle extends StatelessWidget {
 
 // ─── Category Grid ────────────────────────────────────────────────────────────
 
+class _HorizontalAutoScroller extends StatefulWidget {
+  const _HorizontalAutoScroller({required this.builder});
+
+  final Widget Function(BuildContext context, ScrollController controller)
+  builder;
+
+  @override
+  State<_HorizontalAutoScroller> createState() =>
+      _HorizontalAutoScrollerState();
+}
+
+class _HorizontalAutoScrollerState extends State<_HorizontalAutoScroller> {
+  final ScrollController _scrollController = ScrollController();
+  Timer? _autoScrollTimer;
+  bool _userInteracting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _autoScrollTimer = Timer.periodic(const Duration(milliseconds: 30), (_) {
+      if (!mounted || _userInteracting || !_scrollController.hasClients) return;
+      final max = _scrollController.position.maxScrollExtent;
+      if (max <= 0) return;
+      final next = _scrollController.offset + 0.8;
+      if (next >= max) {
+        _scrollController.jumpTo(0);
+      } else {
+        _scrollController.jumpTo(next);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _autoScrollTimer?.cancel();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: (_) => _userInteracting = true,
+      onPointerUp: (_) => _userInteracting = false,
+      onPointerCancel: (_) => _userInteracting = false,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (notification is ScrollStartNotification &&
+              notification.dragDetails != null) {
+            _userInteracting = true;
+          } else if (notification is ScrollEndNotification) {
+            _userInteracting = false;
+          }
+          return false;
+        },
+        child: widget.builder(context, _scrollController),
+      ),
+    );
+  }
+}
+
 class _CategoryGrid extends StatelessWidget {
   const _CategoryGrid();
 
@@ -1707,19 +1768,26 @@ class _CategoryGrid extends StatelessWidget {
             child: Text('No categories available'),
           );
         }
-        return GridView.builder(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: cats.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 4,
-            mainAxisSpacing: 14,
-            crossAxisSpacing: 12,
-            childAspectRatio: 0.64,
+        return _HorizontalAutoScroller(
+          builder: (ctx, controller) => ListView.separated(
+            controller: controller,
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            itemCount: cats.length * 4,
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemBuilder: (ctx, i) {
+              final realIndex = i % cats.length;
+              return SizedBox(
+                width: 86,
+                child: _CategoryTile(
+                  category: cats[realIndex],
+                  index: realIndex,
+                  delay: realIndex * 55,
+                ),
+              );
+            },
           ),
-          itemBuilder: (ctx, i) =>
-              _CategoryTile(category: cats[i], index: i, delay: i * 55),
         );
       },
     );
@@ -1930,19 +1998,14 @@ Color _categoryTint(int i) {
 
 double _categorySectionExtent(int count, double screenWidth) {
   if (count <= 0) return 0;
-  const cols = 4;
   const titleH = 54.0;
   const titleGap = 12.0;
   const padBottom = 8.0;
-  const crossGap = 14.0;
-  const imageAspect = 1.0;
+  const tileW = 86.0;
   const labelGap = 6.0;
-  const labelH = 30.0;
-  final tileW = (screenWidth - 16 * 2 - crossGap * (cols - 1)) / cols;
-  final tileH = (tileW / imageAspect) + labelGap + labelH;
-  final rows = (count / cols).ceil();
-  final gridH = rows * tileH + (rows - 1) * crossGap + padBottom;
-  return titleH + titleGap + gridH + 8;
+  const labelH = 34.0;
+  const tileH = tileW + labelGap + labelH;
+  return titleH + titleGap + tileH + padBottom + 8;
 }
 
 class _CategoryCollapsingDelegate extends SliverPersistentHeaderDelegate {
@@ -2042,13 +2105,22 @@ class _CategoryPillsBar extends StatelessWidget {
         if (cats.isEmpty) return const SizedBox.shrink();
         return SizedBox(
           height: _CategoryCollapsingDelegate.pillBarHeight,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            itemCount: cats.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 10),
-            itemBuilder: (ctx, i) => _CategoryPill(category: cats[i], index: i),
+          child: _HorizontalAutoScroller(
+            builder: (ctx, controller) => ListView.separated(
+              controller: controller,
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              itemCount: cats.length * 4,
+              separatorBuilder: (_, _) => const SizedBox(width: 10),
+              itemBuilder: (ctx, i) {
+                final realIndex = i % cats.length;
+                return _CategoryPill(
+                  category: cats[realIndex],
+                  index: realIndex,
+                );
+              },
+            ),
           ),
         );
       },

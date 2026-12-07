@@ -115,11 +115,77 @@ class _AddEditAddressScreenState extends State<AddEditAddressScreen> {
                     child: Text(
                       editing ? 'Edit Address' : 'Add New Address',
                       style: const TextStyle(
-                        fontSize: 22,
+                        fontSize: 20,
                         fontWeight: FontWeight.w900,
                         color: _textDark,
                         letterSpacing: -0.4,
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Container(
+                    height: 42,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: _saving
+                            ? const [Color(0xFFB8BEC8), Color(0xFF8E96A3)]
+                            : const [Color(0xFFFF7A1A), Color(0xFFFF4D00)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: _saving
+                          ? const []
+                          : const [
+                              BoxShadow(
+                                color: Color(0x33FF5B0A),
+                                blurRadius: 12,
+                                offset: Offset(0, 5),
+                              ),
+                            ],
+                    ),
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        disabledBackgroundColor: Colors.transparent,
+                        shadowColor: Colors.transparent,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: _saving ? null : _save,
+                      child: _saving
+                          ? const SizedBox(
+                              height: 18,
+                              width: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  editing
+                                      ? Icons.check_circle_outline_rounded
+                                      : Icons.check_rounded,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  editing ? 'Update' : 'Save',
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
                     ),
                   ),
                 ],
@@ -353,72 +419,6 @@ class _AddEditAddressScreenState extends State<AddEditAddressScreen> {
               ),
             ),
           ],
-        ),
-      ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Container(
-          height: 58,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: _saving
-                  ? const [Color(0xFFB8BEC8), Color(0xFF8E96A3)]
-                  : const [Color(0xFFFF7A1A), Color(0xFFFF4D00)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(18),
-            boxShadow: _saving
-                ? const []
-                : [
-                    BoxShadow(
-                      color: Color(0x33FF5B0A),
-                      blurRadius: 16,
-                      offset: Offset(0, 8),
-                    ),
-                  ],
-          ),
-          child: ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.transparent,
-              disabledBackgroundColor: Colors.transparent,
-              shadowColor: Colors.transparent,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-              ),
-            ),
-            onPressed: _saving ? null : _save,
-            child: _saving
-                ? const SizedBox(
-                    height: 21,
-                    width: 21,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.4,
-                      color: Colors.white,
-                    ),
-                  )
-                : Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        editing
-                            ? Icons.check_circle_outline_rounded
-                            : Icons.add_location_alt_rounded,
-                        size: 21,
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        editing ? 'Update Address' : 'Save Address',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.1,
-                        ),
-                      ),
-                    ],
-                  ),
-          ),
         ),
       ),
     );

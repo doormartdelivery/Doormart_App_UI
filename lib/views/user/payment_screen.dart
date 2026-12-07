@@ -356,7 +356,7 @@ class _PaymentScreenState extends State<PaymentScreen>
           );
         }
         if (!mounted) return;
-        Navigator.pushReplacementNamed(context, OrderSuccessScreen.routeName);
+        OrderSuccessScreen.navigateWithAnimation(context);
         return;
       }
 

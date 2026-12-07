@@ -185,7 +185,10 @@ class _BulkOrderScreenState extends State<BulkOrderScreen> {
       }
       _requestNumber = null;
     });
-    showToast(context, 'Last bulk order loaded. Edit items and submit when ready.');
+    showToast(
+      context,
+      'Last bulk order loaded. Edit items and submit when ready.',
+    );
   }
 
   @override
@@ -324,7 +327,10 @@ class _BulkOrderScreenState extends State<BulkOrderScreen> {
                   'phone': phone,
                   if (email.isNotEmpty) 'email': email,
                   if (_deliveryDate != null)
-                    'deliveryDate': _deliveryDate!.toIso8601String().split('T').first,
+                    'deliveryDate': _deliveryDate!
+                        .toIso8601String()
+                        .split('T')
+                        .first,
                   'address': address,
                   if (_notesCtrl.text.trim().isNotEmpty)
                     'notes': _notesCtrl.text.trim(),
@@ -383,7 +389,11 @@ class _BulkOrderScreenState extends State<BulkOrderScreen> {
     }
   }
 
-  InputDecoration _inputDecoration(String label, {String? hint, IconData? icon}) {
+  InputDecoration _inputDecoration(
+    String label, {
+    String? hint,
+    IconData? icon,
+  }) {
     return InputDecoration(
       labelText: label,
       hintText: hint,
@@ -762,7 +772,8 @@ class _BulkOrderScreenState extends State<BulkOrderScreen> {
                 _SectionPanel(
                   stepLabel: 'Step 1',
                   title: 'Pick from Catalog',
-                  subtitle: 'Search products and tap + to add to your bulk list',
+                  subtitle:
+                      'Search products and tap + to add to your bulk list',
                   trailing: _CountBadge('$_totalLines item(s)'),
                   child: Column(
                     children: [
@@ -809,7 +820,9 @@ class _BulkOrderScreenState extends State<BulkOrderScreen> {
                                   return Container(
                                     padding: const EdgeInsets.all(8),
                                     decoration: BoxDecoration(
-                                      color: added ? _kOrangeLight : Colors.white,
+                                      color: added
+                                          ? _kOrangeLight
+                                          : Colors.white,
                                       borderRadius: BorderRadius.circular(14),
                                       border: Border.all(
                                         color: added
@@ -820,8 +833,9 @@ class _BulkOrderScreenState extends State<BulkOrderScreen> {
                                     child: Row(
                                       children: [
                                         ClipRRect(
-                                          borderRadius:
-                                              BorderRadius.circular(10),
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
                                           child: Container(
                                             width: 44,
                                             height: 44,
@@ -1135,9 +1149,7 @@ class _BulkOrderScreenState extends State<BulkOrderScreen> {
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
-                              color: _deliveryDate == null
-                                  ? _kMuted
-                                  : _kInk,
+                              color: _deliveryDate == null ? _kMuted : _kInk,
                             ),
                           ),
                         ),
@@ -1157,7 +1169,8 @@ class _BulkOrderScreenState extends State<BulkOrderScreen> {
                         maxLines: 2,
                         decoration: _inputDecoration(
                           'Additional notes (optional)',
-                          hint: 'Event details, recurring schedule, GST info...',
+                          hint:
+                              'Event details, recurring schedule, GST info...',
                           icon: Icons.sticky_note_2_outlined,
                         ),
                       ),

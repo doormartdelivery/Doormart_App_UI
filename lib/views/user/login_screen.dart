@@ -7,7 +7,6 @@ import 'package:provider/provider.dart';
 
 import '../../core/utils/validators.dart';
 import '../../providers/app_state.dart';
-import '../../widgets/toast_widget.dart';
 import 'forgot_password_screen.dart';
 import 'user_home_screen.dart';
 
@@ -65,6 +64,10 @@ class _LoginScreenState extends State<LoginScreen>
   bool _obscurePass = true;
   bool _agreed = false;
   bool _loading = false;
+  bool _loginSubmitted = false;
+  bool _signupSubmitted = false;
+  String? _loginError;
+  String? _signupError;
 
   // ── Animations ────────────────────────────────────────────────────────────
   late final AnimationController _entryCtrl = AnimationController(
@@ -103,7 +106,11 @@ class _LoginScreenState extends State<LoginScreen>
 
   void _switchTo(bool login) {
     FocusScope.of(context).unfocus();
-    setState(() => _isLogin = login);
+    setState(() {
+      _isLogin = login;
+      _loginError = null;
+      _signupError = null;
+    });
     _entryCtrl
       ..reset()
       ..forward();
@@ -128,57 +135,130 @@ class _LoginScreenState extends State<LoginScreen>
   String get _loginIdentifier => _loginEmailCtrl.text.trim();
 
   String _friendlyError(Object error) {
-    final message = error.toString().replaceFirst('Exception: ', '').trim();
+    var message = error
+        .toString()
+        .replaceFirst(RegExp(r'^(Exception|Bad state):\s*'), '')
+        .replaceFirst(RegExp(r'^\[[^\]]+\]\s*'), '')
+        .trim();
     final lower = message.toLowerCase();
     if (lower.contains('socketexception') ||
         lower.contains('connection refused') ||
-        lower.contains('failed host lookup')) {
-      return 'Unable to connect. Please check your internet connection and try again.';
+        lower.contains('failed host lookup') ||
+        lower.contains('network-request-failed') ||
+        lower.contains('network error')) {
+      return 'No internet connection. Please check your network and try again.';
     }
     if (lower.contains('timed out') || lower.contains('timeout')) {
-      return 'The server took too long to respond. Please try again.';
+      return 'Connection timed out. Please try again.';
+    }
+    if (lower.contains('formatexception')) {
+      return 'Unable to process server response. Please try again.';
     }
     if (message.isEmpty) return 'Something went wrong. Please try again.';
-    if (lower.contains('user-not-found')) {
-      return 'No account was found for this email.';
+    if (lower.contains('user-not-found') ||
+        lower.contains('no doormart account exists')) {
+      return 'No account was found with this email address.';
     }
     if (lower.contains('wrong-password') ||
-        lower.contains('invalid-credential')) {
-      return 'The email or password is incorrect.';
+        lower.contains('invalid-credential') ||
+        lower.contains('invalid credentials') ||
+        lower.contains('invalid email or password')) {
+      return 'Incorrect email/mobile or password. Please try again.';
     }
-    if (lower.contains('email-already-in-use')) {
-      return 'This email is already registered.';
+    if (lower.contains('invalid-email')) {
+      return 'Please enter a valid email address.';
+    }
+    if (lower.contains('invalid or expired otp')) {
+      return 'The OTP is invalid or has expired. Please try again.';
+    }
+    if (lower.contains('account is inactive') ||
+        lower.contains('user-disabled')) {
+      return 'Your account is inactive. Please contact support for help.';
+    }
+    if (lower.contains('too-many-requests')) {
+      return 'Too many attempts. Please wait a moment and try again.';
+    }
+    if (lower.contains('phone number or email already registered')) {
+      return 'This email or mobile number is already registered. Please log in instead.';
+    }
+    if (lower.contains('phone number already registered')) {
+      return 'This mobile number is already registered. Please log in instead.';
+    }
+    if (lower.contains('email-already-in-use') ||
+        lower.contains('email already registered')) {
+      return 'This email is already registered. Please log in instead.';
+    }
+    if (lower.contains('linked to another account')) {
+      return 'This email is already linked to a different account.';
     }
     if (lower.contains('weak-password')) {
-      return 'Use a stronger password with at least 6 characters.';
+      return 'Password is too weak. Use at least 6 characters.';
+    }
+    if (lower.contains('operation-not-allowed') ||
+        lower.contains('provider is disabled')) {
+      return 'This sign-in method is currently unavailable. Please try another option.';
     }
     if (lower.contains('api10') ||
         lower.contains('developer_error') ||
         lower.contains('not configured for this android build')) {
-      return 'Google Sign-In setup is incomplete for this app. Add the Android SHA-1 in Firebase and download the updated configuration file.';
+      return 'Google Sign-In is not configured for this build. Please use email or mobile login.';
+    }
+    if (lower.contains('sign_in_canceled') ||
+        lower.contains('cancelled') ||
+        lower.contains('canceled')) {
+      return 'Sign-in was cancelled.';
     }
     if (lower.contains('verification email sent')) return message;
     return message;
   }
 
+  void _clearInlineError({bool? isLogin}) {
+    final targetLogin = isLogin ?? _isLogin;
+    if (targetLogin && _loginError != null) {
+      setState(() => _loginError = null);
+    } else if (!targetLogin && _signupError != null) {
+      setState(() => _signupError = null);
+    }
+  }
+
+  void _showMessageError(String message) {
+    setState(() {
+      if (_isLogin) {
+        _loginError = message;
+      } else {
+        _signupError = message;
+      }
+    });
+  }
+
   void _showError(Object error) {
-    showErrorToast(context, _friendlyError(error));
+    _showMessageError(_friendlyError(error));
   }
 
   String? _loginIdentifierValidation() {
     if (_loginMode == _LoginMode.password) {
       return Validators.emailOrPhone(
         _loginIdentifier,
-        emptyMessage: 'Enter your email or phone',
+        emptyMessage: 'Enter your email or mobile number',
+        invalidMessage: 'Enter a valid email or mobile number',
       );
     }
-    return Validators.email(_loginIdentifier, emptyMessage: 'Enter your email');
+    return Validators.email(
+      _loginIdentifier,
+      emptyMessage: 'Enter your email address',
+      invalidMessage: 'Enter a valid email address',
+    );
   }
 
   Future<void> _sendLoginOtp() async {
+    setState(() {
+      _loginSubmitted = true;
+      _loginError = null;
+    });
     final validation = _loginIdentifierValidation();
     if (validation != null) {
-      showErrorToast(context, validation);
+      _loginFormKey.currentState?.validate();
+      _showMessageError(validation);
       return;
     }
 
@@ -190,7 +270,10 @@ class _LoginScreenState extends State<LoginScreen>
         email: _loginIdentifier.toLowerCase(),
       );
       if (!mounted) return;
-      setState(() => _otpSent = true);
+      setState(() {
+        _otpSent = true;
+        _loginError = null;
+      });
     } catch (e) {
       if (!mounted) return;
       _showError(e);
@@ -201,8 +284,12 @@ class _LoginScreenState extends State<LoginScreen>
 
   // ── Actions ───────────────────────────────────────────────────────────────
   Future<void> _login() async {
+    setState(() {
+      _loginSubmitted = true;
+      _loginError = null;
+    });
     if (!_loginFormKey.currentState!.validate()) {
-      showErrorToast(context, 'Please correct the highlighted fields.');
+      _showMessageError('Please check the highlighted fields below.');
       return;
     }
     setState(() {
@@ -284,24 +371,35 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Future<void> _signUp() async {
+    setState(() {
+      _signupSubmitted = true;
+      _signupError = null;
+    });
     if (!_signupFormKey.currentState!.validate()) {
-      showErrorToast(context, 'Please correct the highlighted fields.');
+      _showMessageError('Please check the highlighted fields below.');
       return;
     }
     if (!_agreed) {
-      showErrorToast(
-        context,
+      _showMessageError(
         'Please agree to the Terms of Service and Privacy Policy.',
       );
       return;
     }
     setState(() => _loading = true);
+    final state = context.read<AppState>();
+    final name = _nameCtrl.text.trim();
+    final phone = Validators.normalizePhone(_phoneCtrl.text);
+    final email = _emailCtrl.text.trim();
+    final password = _passCtrl.text;
     try {
-      await context.read<AppState>().registerWithFirebaseEmail(
-        name: _nameCtrl.text.trim(),
-        phone: _phoneCtrl.text.trim(),
-        email: _emailCtrl.text.trim(),
-        password: _passCtrl.text,
+      // Customer accounts are created by the DoorMart backend. Firebase email
+      // authentication is optional and must not block signup when that provider
+      // is disabled in the current Firebase project.
+      await state.register(
+        name: name,
+        phone: phone,
+        email: email,
+        password: password,
       );
       if (!mounted) return;
       HapticFeedback.mediumImpact();
@@ -618,6 +716,19 @@ class _LoginScreenState extends State<LoginScreen>
                   },
                 ),
               ),
+              if ((_isLogin ? _loginError : _signupError) != null)
+                Positioned(
+                  top: 8,
+                  left: 16,
+                  right: 16,
+                  child: SafeArea(
+                    bottom: false,
+                    child: _ErrorBanner(
+                      message: (_isLogin ? _loginError : _signupError)!,
+                      onDismiss: () => _clearInlineError(),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -632,6 +743,9 @@ class _LoginScreenState extends State<LoginScreen>
       padding: const EdgeInsets.symmetric(horizontal: 18),
       child: Form(
         key: _loginFormKey,
+        autovalidateMode: _loginSubmitted
+            ? AutovalidateMode.onUserInteraction
+            : AutovalidateMode.disabled,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -712,13 +826,20 @@ class _LoginScreenState extends State<LoginScreen>
                         : 'Enter your email',
                     icon: Icons.mail_outline_rounded,
                     keyboardType: TextInputType.emailAddress,
+                    onChanged: (_) => _clearInlineError(isLogin: true),
                     validator: (v) {
                       if (isPassword) {
-                        return Validators.emailOrPhone(v);
+                        return Validators.emailOrPhone(
+                          v,
+                          emptyMessage: 'Enter your email or mobile number',
+                          invalidMessage:
+                              'Enter a valid email or mobile number',
+                        );
                       }
                       return Validators.email(
                         v,
-                        emptyMessage: 'Enter your email',
+                        emptyMessage: 'Enter your email address',
+                        invalidMessage: 'Enter a valid email address',
                       );
                     },
                   ),
@@ -731,6 +852,7 @@ class _LoginScreenState extends State<LoginScreen>
                       hint: 'Enter your password',
                       icon: Icons.lock_outline_rounded,
                       obscure: _obscureLoginPass,
+                      onChanged: (_) => _clearInlineError(isLogin: true),
                       suffix: _EyeToggle(
                         obscure: _obscureLoginPass,
                         onToggle: () => setState(
@@ -747,9 +869,16 @@ class _LoginScreenState extends State<LoginScreen>
                       hint: 'Enter the 6 digit OTP',
                       icon: Icons.password_rounded,
                       keyboardType: TextInputType.number,
-                      validator: (v) => _otpSent
-                          ? Validators.requiredText(v, message: 'Enter OTP')
-                          : null,
+                      onChanged: (_) => _clearInlineError(isLogin: true),
+                      validator: (v) {
+                        if (!_otpSent) return null;
+                        final trimmed = (v ?? '').trim();
+                        if (trimmed.isEmpty) return 'Enter the 6-digit OTP';
+                        if (!RegExp(r'^\d{6}$').hasMatch(trimmed)) {
+                          return 'Enter a valid 6-digit OTP';
+                        }
+                        return null;
+                      },
                     ),
                   ],
                   const SizedBox(height: 6),
@@ -767,6 +896,8 @@ class _LoginScreenState extends State<LoginScreen>
                                 ? _LoginMode.otp
                                 : _LoginMode.password;
                             _otpSent = false;
+                            _loginError = null;
+                            _loginSubmitted = false;
                           });
                         },
                       ),
@@ -842,6 +973,9 @@ class _LoginScreenState extends State<LoginScreen>
       padding: const EdgeInsets.symmetric(horizontal: 18),
       child: Form(
         key: _signupFormKey,
+        autovalidateMode: _signupSubmitted
+            ? AutovalidateMode.onUserInteraction
+            : AutovalidateMode.disabled,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -863,11 +997,7 @@ class _LoginScreenState extends State<LoginScreen>
                       anim: _floatCtrl,
                     ),
                   ),
-                  const Positioned(
-                    left: 6,
-                    top: 0,
-                    child: _BrandLogo(),
-                  ),
+                  const Positioned(left: 6, top: 0, child: _BrandLogo()),
                   const Positioned(
                     left: 6,
                     top: 84,
@@ -911,11 +1041,14 @@ class _LoginScreenState extends State<LoginScreen>
               hint: 'Full Name',
               icon: Icons.person_outline_rounded,
               keyboardType: TextInputType.name,
+              onChanged: (_) => _clearInlineError(isLogin: false),
               validator: (v) {
                 if (v == null || v.trim().isEmpty) {
                   return 'Enter your full name';
                 }
-                if (v.trim().length < 2) return 'Name is too short';
+                if (v.trim().length < 2) {
+                  return 'Name must be at least 2 characters';
+                }
                 return null;
               },
             ),
@@ -925,13 +1058,14 @@ class _LoginScreenState extends State<LoginScreen>
               hint: 'Mobile Number',
               icon: Icons.phone_outlined,
               keyboardType: TextInputType.phone,
+              onChanged: (_) => _clearInlineError(isLogin: false),
               validator: (v) {
                 if (v == null || v.trim().isEmpty) {
-                  return 'Enter your phone number';
+                  return 'Enter your mobile number';
                 }
                 final digits = v.replaceAll(RegExp(r'\D'), '');
                 if (digits.length < 10) {
-                  return 'Enter a valid phone number';
+                  return 'Enter a valid 10-digit mobile number';
                 }
                 return null;
               },
@@ -942,14 +1076,15 @@ class _LoginScreenState extends State<LoginScreen>
               hint: 'Email Address',
               icon: Icons.mail_outline_rounded,
               keyboardType: TextInputType.emailAddress,
+              onChanged: (_) => _clearInlineError(isLogin: false),
               validator: (v) {
                 if (v == null || v.trim().isEmpty) {
-                  return 'Enter your email';
+                  return 'Enter your email address';
                 }
                 if (!RegExp(
                   r'^[\w\.\-]+@[\w\-]+\.[\w\.\-]+$',
                 ).hasMatch(v.trim())) {
-                  return 'Enter a valid email';
+                  return 'Enter a valid email address';
                 }
                 return null;
               },
@@ -964,7 +1099,7 @@ class _LoginScreenState extends State<LoginScreen>
                 obscure: _obscurePass,
                 onToggle: () => setState(() => _obscurePass = !_obscurePass),
               ),
-              onChanged: (_) => setState(() {}),
+              onChanged: (_) => setState(() => _signupError = null),
               validator: (v) {
                 if (v == null || v.isEmpty) return 'Create a password';
                 if (v.length < 6) {
@@ -984,7 +1119,10 @@ class _LoginScreenState extends State<LoginScreen>
             ),
             _TermsRow(
               agreed: _agreed,
-              onToggle: () => setState(() => _agreed = !_agreed),
+              onToggle: () => setState(() {
+                _agreed = !_agreed;
+                _signupError = null;
+              }),
             ),
             const SizedBox(height: 14),
             Row(
@@ -1376,68 +1514,183 @@ class _Field extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return FormField<String>(
+      initialValue: controller.text,
+      validator: validator == null ? null : (_) => validator!(controller.text),
+      builder: (field) {
+        final errorText = field.errorText;
+        final hasError = errorText != null && errorText.isNotEmpty;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFFFFFFFF), Color(0xFFF8F1EC)],
+                ),
+                borderRadius: BorderRadius.circular(30),
+                border: Border.all(
+                  color: hasError ? _kRed : Colors.white,
+                  width: 1.5,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: hasError ? _kRed.withValues(alpha: 0.22) : _kEdge,
+                    offset: const Offset(0, 3),
+                  ),
+                  BoxShadow(
+                    color: (hasError ? _kRed : _kOrangeEdge)
+                        .withValues(alpha: 0.12),
+                    blurRadius: 12,
+                    offset: const Offset(0, 7),
+                  ),
+                  const BoxShadow(
+                    color: Colors.white,
+                    blurRadius: 5,
+                    offset: Offset(-2, -2),
+                  ),
+                ],
+              ),
+              child: TextField(
+                controller: controller,
+                keyboardType: keyboardType,
+                obscureText: obscure,
+                onChanged: (value) {
+                  field.didChange(value);
+                  onChanged?.call(value);
+                },
+                style: const TextStyle(
+                  color: _kTextDark,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                ),
+                decoration: InputDecoration(
+                  hintText: hint,
+                  hintStyle: const TextStyle(
+                    color: _kTextMid,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(
+                    vertical: 14,
+                    horizontal: 14,
+                  ),
+                  prefixIcon: Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: Icon(
+                      icon,
+                      color: hasError ? _kRed : _kTextDark,
+                      size: 22,
+                    ),
+                  ),
+                  prefixIconConstraints: const BoxConstraints(minWidth: 48),
+                  suffixIcon: suffix,
+                ),
+              ),
+            ),
+            if (hasError)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 12, 2),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 1.5),
+                      child: Icon(
+                        Icons.error_outline_rounded,
+                        color: _kRed,
+                        size: 14,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        errorText,
+                        style: const TextStyle(
+                          color: _kRed,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          height: 1.3,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ErrorBanner extends StatelessWidget {
+  const _ErrorBanner({required this.message, required this.onDismiss});
+  final String message;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFFFFFFF), Color(0xFFF8F1EC)],
+        color: const Color(0xFFFEF2F2),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: _kRed.withValues(alpha: 0.45),
+          width: 1.2,
         ),
-        borderRadius: BorderRadius.circular(30),
-        border: Border.all(color: Colors.white, width: 1.5),
         boxShadow: [
-          const BoxShadow(color: _kEdge, offset: Offset(0, 3)),
           BoxShadow(
-            color: _kOrangeEdge.withValues(alpha: 0.12),
-            blurRadius: 12,
-            offset: const Offset(0, 7),
-          ),
-          const BoxShadow(
-            color: Colors.white,
-            blurRadius: 5,
-            offset: Offset(-2, -2),
+            color: _kRed.withValues(alpha: 0.08),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
-      child: TextFormField(
-        controller: controller,
-        keyboardType: keyboardType,
-        obscureText: obscure,
-        onChanged: onChanged,
-        validator: validator,
-        style: const TextStyle(
-          color: _kTextDark,
-          fontSize: 15,
-          fontWeight: FontWeight.w500,
-        ),
-        decoration: InputDecoration(
-          hintText: hint,
-          hintStyle: const TextStyle(
-            color: _kTextMid,
-            fontSize: 15,
-            fontWeight: FontWeight.w500,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 1),
+            child: Icon(
+              Icons.error_outline_rounded,
+              color: _kRed,
+              size: 20,
+            ),
           ),
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          errorBorder: InputBorder.none,
-          focusedErrorBorder: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(
-            vertical: 14,
-            horizontal: 14,
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                color: Color(0xFF991B1B),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                height: 1.35,
+              ),
+            ),
           ),
-          prefixIcon: Padding(
-            padding: const EdgeInsets.only(left: 8),
-            child: Icon(icon, color: _kTextDark, size: 22),
+          InkWell(
+            onTap: onDismiss,
+            borderRadius: BorderRadius.circular(12),
+            child: const Padding(
+              padding: EdgeInsets.all(2),
+              child: Icon(
+                Icons.close_rounded,
+                color: Color(0xFF991B1B),
+                size: 18,
+              ),
+            ),
           ),
-          prefixIconConstraints: const BoxConstraints(minWidth: 48),
-          suffixIcon: suffix,
-          errorStyle: const TextStyle(
-            color: _kRed,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        ],
       ),
     );
   }

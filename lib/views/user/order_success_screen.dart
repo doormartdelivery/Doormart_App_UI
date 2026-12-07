@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/utils/network_image_url.dart';
@@ -13,6 +16,30 @@ class OrderSuccessScreen extends StatelessWidget {
   const OrderSuccessScreen({super.key});
 
   static const routeName = '/order-success';
+
+  /// Plays a multi-stage confirmation celebration between checkout/payment and
+  /// the order confirmation summary screen.
+  static Future<void> navigateWithAnimation(BuildContext context) {
+    return Navigator.of(context).pushReplacement(
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 320),
+        reverseTransitionDuration: const Duration(milliseconds: 220),
+        pageBuilder: (context, animation, secondaryAnimation) =>
+            const _OrderConfirmingTransitionScreen(),
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          final fade = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          final scale = Tween<double>(begin: 0.96, end: 1.0).animate(fade);
+          return FadeTransition(
+            opacity: fade,
+            child: ScaleTransition(scale: scale, child: child),
+          );
+        },
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -942,4 +969,296 @@ class _OrderThumb extends StatelessWidget {
       ),
     );
   }
+}
+
+class _OrderConfirmingTransitionScreen extends StatefulWidget {
+  const _OrderConfirmingTransitionScreen();
+
+  @override
+  State<_OrderConfirmingTransitionScreen> createState() =>
+      _OrderConfirmingTransitionScreenState();
+}
+
+class _OrderConfirmingTransitionScreenState
+    extends State<_OrderConfirmingTransitionScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1650),
+  );
+  bool _confirmedHapticFired = false;
+  bool _navigated = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl.addListener(() {
+      if (!_confirmedHapticFired && _ctrl.value >= 0.42) {
+        _confirmedHapticFired = true;
+        HapticFeedback.heavyImpact();
+      }
+    });
+    _ctrl.addStatusListener((status) {
+      if (status == AnimationStatus.completed && !_navigated && mounted) {
+        _navigated = true;
+        Navigator.of(context).pushReplacement(
+          PageRouteBuilder<void>(
+            transitionDuration: const Duration(milliseconds: 420),
+            pageBuilder: (context, animation, secondaryAnimation) =>
+                const OrderSuccessScreen(),
+            transitionsBuilder:
+                (context, animation, secondaryAnimation, child) {
+                  final curved = CurvedAnimation(
+                    parent: animation,
+                    curve: Curves.easeOutCubic,
+                  );
+                  return FadeTransition(
+                    opacity: curved,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.04),
+                        end: Offset.zero,
+                      ).animate(curved),
+                      child: child,
+                    ),
+                  );
+                },
+          ),
+        );
+      }
+    });
+    _ctrl.forward();
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        body: AnimatedBuilder(
+          animation: _ctrl,
+          builder: (context, _) {
+            final t = _ctrl.value;
+            final confirmed = t >= 0.42;
+            final checkProgress = ((t - 0.42) / 0.24).clamp(0.0, 1.0);
+            final popScale = confirmed
+                ? Curves.easeOutBack.transform(checkProgress)
+                : 1.0;
+            final burstProgress = ((t - 0.42) / 0.50).clamp(0.0, 1.0);
+            final bgT = ((t - 0.38) / 0.25).clamp(0.0, 1.0);
+
+            return Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color.lerp(
+                      const Color(0xFFFFF6F0),
+                      const Color(0xFFECFDF5),
+                      bgT,
+                    )!,
+                    Color.lerp(
+                      const Color(0xFFFFEDE0),
+                      const Color(0xFFF8FAFC),
+                      bgT,
+                    )!,
+                  ],
+                ),
+              ),
+              child: SafeArea(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 220,
+                      height: 220,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          if (confirmed)
+                            CustomPaint(
+                              size: const Size(220, 220),
+                              painter: _ConfirmationBurstPainter(
+                                progress: burstProgress,
+                              ),
+                            ),
+                          Container(
+                            width: 146 + (math.sin(t * math.pi * 4) * 4),
+                            height: 146 + (math.sin(t * math.pi * 4) * 4),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color:
+                                  (confirmed
+                                          ? const Color(0xFF22C55E)
+                                          : const Color(0xFFE8541A))
+                                      .withValues(alpha: 0.12),
+                            ),
+                          ),
+                          if (!confirmed)
+                            SizedBox(
+                              width: 118,
+                              height: 118,
+                              child: Transform.rotate(
+                                angle: t * math.pi * 5,
+                                child: const CircularProgressIndicator(
+                                  strokeWidth: 4.5,
+                                  value: 0.72,
+                                  strokeCap: StrokeCap.round,
+                                  valueColor: AlwaysStoppedAnimation(
+                                    Color(0xFFE8541A),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          Transform.scale(
+                            scale: confirmed ? (0.82 + 0.18 * popScale) : 1.0,
+                            child: Container(
+                              width: 96,
+                              height: 96,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: confirmed
+                                      ? const [
+                                          Color(0xFF22C55E),
+                                          Color(0xFF15803D),
+                                        ]
+                                      : const [
+                                          Color(0xFFFF7A1A),
+                                          Color(0xFFE8541A),
+                                        ],
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color:
+                                        (confirmed
+                                                ? const Color(0xFF22C55E)
+                                                : const Color(0xFFE8541A))
+                                            .withValues(alpha: 0.34),
+                                    blurRadius: 24,
+                                    offset: const Offset(0, 10),
+                                  ),
+                                ],
+                              ),
+                              child: Icon(
+                                confirmed
+                                    ? Icons.check_rounded
+                                    : Icons.shopping_bag_rounded,
+                                color: Colors.white,
+                                size: confirmed ? 48 : 40,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 280),
+                      child: Column(
+                        key: ValueKey<bool>(confirmed),
+                        children: [
+                          Text(
+                            confirmed
+                                ? 'Order Confirmed!'
+                                : 'Confirming Your Order...',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 25,
+                              fontWeight: FontWeight.w900,
+                              color: Color(0xFF1A1A1A),
+                              letterSpacing: -0.4,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            confirmed
+                                ? 'Preparing your order summary...'
+                                : 'Securing your items and delivery slot',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                              color: Color(0xFF6B7280),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 28),
+                    SizedBox(
+                      width: 170,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          value: t,
+                          minHeight: 6,
+                          backgroundColor: Colors.black.withValues(alpha: 0.08),
+                          valueColor: AlwaysStoppedAnimation(
+                            confirmed
+                                ? const Color(0xFF22C55E)
+                                : const Color(0xFFE8541A),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _ConfirmationBurstPainter extends CustomPainter {
+  const _ConfirmationBurstPainter({required this.progress});
+
+  final double progress;
+
+  static const _colors = [
+    Color(0xFF22C55E),
+    Color(0xFFE8541A),
+    Color(0xFFF59E0B),
+    Color(0xFF3B82F6),
+    Color(0xFFEC4899),
+    Color(0xFF10B981),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0 || progress >= 1) return;
+    final center = Offset(size.width / 2, size.height / 2);
+    final eased = Curves.easeOutCubic.transform(progress);
+    final alpha = (1.0 - progress).clamp(0.0, 1.0);
+    const count = 14;
+
+    for (var i = 0; i < count; i++) {
+      final angle = (i * (2 * math.pi / count)) - (math.pi / 2);
+      final distance = 52.0 + (eased * (i.isEven ? 52.0 : 38.0));
+      final dx = center.dx + math.cos(angle) * distance;
+      final dy = center.dy + math.sin(angle) * distance;
+      final radius = (i.isEven ? 5.0 : 3.5) * (1.0 - progress * 0.45);
+      final paint = Paint()
+        ..color = _colors[i % _colors.length].withValues(alpha: alpha)
+        ..style = PaintingStyle.fill;
+      canvas.drawCircle(Offset(dx, dy), radius, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ConfirmationBurstPainter oldDelegate) =>
+      oldDelegate.progress != progress;
 }

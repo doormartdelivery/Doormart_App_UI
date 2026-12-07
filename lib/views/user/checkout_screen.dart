@@ -406,7 +406,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       if (!mounted) return;
       HapticFeedback.mediumImpact();
       showToast(context, '✅ COD order placed!');
-      Navigator.pushReplacementNamed(context, OrderSuccessScreen.routeName);
+      OrderSuccessScreen.navigateWithAnimation(context);
     } catch (e) {
       if (!mounted) return;
       showToast(context, e.toString());
