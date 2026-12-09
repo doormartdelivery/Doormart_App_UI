@@ -69,10 +69,12 @@ class PaginatedCollection<T> extends StatefulWidget {
     required this.items,
     required this.builder,
     this.pageSize = 10,
+    this.resetKey,
   });
 
   final List<T> items;
   final int pageSize;
+  final Object? resetKey;
   final Widget Function(List<T> visibleItems) builder;
 
   @override
@@ -85,7 +87,7 @@ class _PaginatedCollectionState<T> extends State<PaginatedCollection<T>> {
   @override
   void didUpdateWidget(covariant PaginatedCollection<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.items, widget.items)) {
+    if (oldWidget.resetKey != widget.resetKey) {
       _page = 0;
     }
     final lastPage = widget.items.isEmpty

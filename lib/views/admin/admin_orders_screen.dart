@@ -449,6 +449,12 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen>
                       ? const _OrdersEmptyState()
                       : PaginatedCollection<OrderModel>(
                           items: orders,
+                          resetKey: Object.hash(
+                            _query,
+                            _vendorFilter,
+                            _sortColumnIndex,
+                            _sortAscending,
+                          ),
                           builder: (visibleOrders) => _OrdersTable(
                             orders: visibleOrders,
                             showVendor: isSuperAdmin,
@@ -1158,7 +1164,7 @@ class _OrdersTable extends StatelessWidget {
                       ),
                       dividerThickness: 0.8,
                       dataRowMinHeight: 68,
-                      dataRowMaxHeight: 76,
+                      dataRowMaxHeight: 96,
                       columnSpacing: 26,
                       horizontalMargin: 16,
                       columns: [
@@ -1472,313 +1478,531 @@ class _OrdersTable extends StatelessWidget {
 }
 
 void _showOrderItems(BuildContext context, OrderModel order) {
+  final isDelivered =
+      order.status == OrderStatus.delivered || order.deliveredAt != null;
+  final docTitle = isDelivered && (order.invoiceNumber ?? '').isNotEmpty
+      ? 'Bill ${order.invoiceNumber}'
+      : 'Order ${order.displayOrderId}';
+
   showDialog<void>(
     context: context,
     builder: (context) {
       return Dialog(
-        insetPadding: const EdgeInsets.all(16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720, maxHeight: 760),
-          child: Padding(
-            padding: const EdgeInsets.all(22),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Invoice',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w900,
-                          color: _kTextDark,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Close',
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close),
-                    ),
-                  ],
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0.94, end: 1.0),
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+          builder: (context, scale, child) =>
+              Transform.scale(scale: scale, child: child),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640, maxHeight: 780),
+            child: Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBF8),
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.9),
+                  width: 1.5,
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  (order.status == OrderStatus.delivered ||
-                      order.deliveredAt != null) &&
-                          (order.invoiceNumber ?? '').isNotEmpty
-                      ? 'Bill ${order.invoiceNumber}'
-                      : 'Order ${order.displayOrderId}',
-                  style: const TextStyle(
-                    color: _kTextMid,
-                    fontWeight: FontWeight.w700,
+                boxShadow: [
+                  BoxShadow(
+                    color: _kOrange.withValues(alpha: 0.20),
+                    blurRadius: 32,
+                    offset: const Offset(0, 16),
                   ),
-                ),
-                if (order.status != OrderStatus.delivered &&
-                    order.deliveredAt == null) ...[
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Invoice and bill number will be available after delivery.',
-                    style: TextStyle(
-                      color: _kOrange,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.16),
+                    blurRadius: 20,
+                    offset: const Offset(0, 8),
                   ),
                 ],
-                const SizedBox(height: 16),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF8F3),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: const Color(0xFFF5D6C4)),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _InvoiceMeta(
-                          label: 'Customer',
-                          value: order.customerName.isNotEmpty
-                              ? order.customerName
-                              : 'Customer',
-                        ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // ── Premium Gradient Header ──────────────────────────────
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(20, 18, 14, 18),
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Color(0xFFFF7D38),
+                          Color(0xFFE8541A),
+                          Color(0xFFC23B0C),
+                        ],
                       ),
-                      Expanded(
-                        child: _InvoiceMeta(
-                          label: 'Phone',
-                          value: order.customerPhone.isNotEmpty
-                              ? order.customerPhone
-                              : '-',
-                        ),
-                      ),
-                      Expanded(
-                        child: _InvoiceMeta(
-                          label: 'Status',
-                          value: _statusLabel(order.status),
-                        ),
-                      ),
-                      Expanded(
-                        child: _InvoiceMeta(
-                          label: 'Total',
-                          value: 'Rs ${order.total.toStringAsFixed(0)}',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Expanded(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: const Color(0xFFF0F0F0)),
                     ),
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
-                          decoration: const BoxDecoration(
-                            color: Color(0xFFF7F9FF),
-                            borderRadius: BorderRadius.vertical(
-                              top: Radius.circular(18),
+                        Row(
+                          children: [
+                            Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.35),
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.receipt_long_rounded,
+                                color: Colors.white,
+                                size: 22,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Order Items & Invoice',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: -0.2,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    docTitle,
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.90,
+                                      ),
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Close',
+                              onPressed: () => Navigator.of(context).pop(),
+                              style: IconButton.styleFrom(
+                                backgroundColor: Colors.white.withValues(
+                                  alpha: 0.18,
+                                ),
+                                foregroundColor: Colors.white,
+                              ),
+                              icon: const Icon(Icons.close_rounded, size: 20),
+                            ),
+                          ],
+                        ),
+                        if (!isDelivered) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Row(
+                              children: [
+                                Icon(
+                                  Icons.info_outline_rounded,
+                                  color: Color(0xFFFDE68A),
+                                  size: 15,
+                                ),
+                                SizedBox(width: 7),
+                                Expanded(
+                                  child: Text(
+                                    'Official invoice & bill number unlock after delivery.',
+                                    style: TextStyle(
+                                      color: Color(0xFFFEF3C7),
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          child: const Row(
+                        ],
+                      ],
+                    ),
+                  ),
+
+                  // ── Body ────────────────────────────────────────────────
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // 2x2 Meta Grid Card
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: const Color(0xFFF5D6C4),
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.04),
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _InvoiceMeta(
+                                        label: 'Customer',
+                                        value: order.customerName.isNotEmpty
+                                            ? order.customerName
+                                            : 'Customer',
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: _InvoiceMeta(
+                                        label: 'Phone',
+                                        value: order.customerPhone.isNotEmpty
+                                            ? order.customerPhone
+                                            : '-',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const Divider(height: 18),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _InvoiceMeta(
+                                        label: 'Status',
+                                        value: _statusLabel(order.status),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: _InvoiceMeta(
+                                        label: 'Grand Total',
+                                        value:
+                                            'Rs ${order.total.toStringAsFixed(2)}',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+
+                          // Items header
+                          Row(
                             children: [
-                              Expanded(
-                                flex: 5,
-                                child: Text(
-                                  'ITEM',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w900,
-                                    color: _kTextDark,
-                                  ),
+                              const Text(
+                                'ORDERED ITEMS',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 0.8,
+                                  color: _kTextMid,
                                 ),
                               ),
-                              Expanded(
-                                flex: 2,
-                                child: Text(
-                                  'QTY',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w900,
-                                    color: _kTextDark,
-                                  ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
                                 ),
-                              ),
-                              Expanded(
-                                flex: 2,
-                                child: Text(
-                                  'PRICE',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w900,
-                                    color: _kTextDark,
-                                  ),
+                                decoration: BoxDecoration(
+                                  color: _kOrangeLight,
+                                  borderRadius: BorderRadius.circular(999),
                                 ),
-                              ),
-                              Expanded(
-                                flex: 2,
                                 child: Text(
-                                  'TOTAL',
-                                  style: TextStyle(
+                                  '${order.products.length}',
+                                  style: const TextStyle(
+                                    color: _kOrange,
+                                    fontSize: 11,
                                     fontWeight: FontWeight.w900,
-                                    color: _kTextDark,
                                   ),
                                 ),
                               ),
                             ],
                           ),
-                        ),
-                        Expanded(
-                          child: ListView.separated(
-                            padding: const EdgeInsets.all(16),
-                            itemCount: order.products.length,
-                            separatorBuilder: (_, __) =>
-                                const Divider(height: 24),
-                            itemBuilder: (context, index) {
-                              final product = order.products[index];
-                              final qty = index < order.quantities.length
-                                  ? order.quantities[index]
-                                  : 1;
-                              final lineTotal = product.price * qty;
-                              return Row(
-                                children: [
-                                  Container(
-                                    width: 58,
-                                    height: 58,
-                                    decoration: BoxDecoration(
-                                      color: _kOrangeLight,
-                                      borderRadius: BorderRadius.circular(14),
-                                      border: Border.all(
-                                        color: const Color(0xFFF5D6C4),
-                                      ),
+                          const SizedBox(height: 10),
+
+                          // Item Cards with Unit (g/kg/litre/etc.)
+                          for (
+                            var index = 0;
+                            index < order.products.length;
+                            index++
+                          ) ...[
+                            Builder(
+                              builder: (context) {
+                                final product = order.products[index];
+                                final qty = index < order.quantities.length
+                                    ? order.quantities[index]
+                                    : 1;
+                                final unitLabel = product.unit.trim().isNotEmpty
+                                    ? product.unit.trim()
+                                    : 'item';
+                                final lineTotal = product.price * qty;
+
+                                return Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(18),
+                                    border: Border.all(
+                                      color: const Color(0xFFEDE8E4),
                                     ),
-                                    child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(14),
-                                      child: product.imageUrl.isNotEmpty
-                                          ? Image.network(
-                                              product.imageUrl,
-                                              fit: BoxFit.cover,
-                                              errorBuilder: (_, __, ___) =>
-                                                  const Icon(
-                                                    Icons.shopping_bag_outlined,
-                                                    color: _kOrange,
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withValues(
+                                          alpha: 0.03,
+                                        ),
+                                        blurRadius: 10,
+                                        offset: const Offset(0, 4),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
+                                    children: [
+                                      Container(
+                                        width: 56,
+                                        height: 56,
+                                        decoration: BoxDecoration(
+                                          color: _kOrangeLight,
+                                          borderRadius: BorderRadius.circular(
+                                            14,
+                                          ),
+                                          border: Border.all(
+                                            color: const Color(0xFFF5D6C4),
+                                          ),
+                                        ),
+                                        child: ClipRRect(
+                                          borderRadius: BorderRadius.circular(
+                                            13,
+                                          ),
+                                          child: product.imageUrl.isNotEmpty
+                                              ? Image.network(
+                                                  product.imageUrl,
+                                                  fit: BoxFit.cover,
+                                                  errorBuilder: (_, _, _) =>
+                                                      const Icon(
+                                                        Icons
+                                                            .shopping_bag_outlined,
+                                                        color: _kOrange,
+                                                      ),
+                                                )
+                                              : const Icon(
+                                                  Icons.shopping_bag_outlined,
+                                                  color: _kOrange,
+                                                ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              product.name,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w900,
+                                                color: _kTextDark,
+                                                height: 1.2,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 5),
+                                            Wrap(
+                                              spacing: 6,
+                                              runSpacing: 4,
+                                              crossAxisAlignment:
+                                                  WrapCrossAlignment.center,
+                                              children: [
+                                                Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 8,
+                                                        vertical: 3,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color: _kOrangeLight,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          999,
+                                                        ),
+                                                    border: Border.all(
+                                                      color: const Color(
+                                                        0xFFFED7AA,
+                                                      ),
+                                                    ),
                                                   ),
-                                            )
-                                          : const Icon(
-                                              Icons.shopping_bag_outlined,
+                                                  child: Text(
+                                                    'Qty: $qty × $unitLabel',
+                                                    style: const TextStyle(
+                                                      color: _kOrange,
+                                                      fontSize: 11,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                    ),
+                                                  ),
+                                                ),
+                                                Text(
+                                                  'Rs ${product.price.toStringAsFixed(0)} / $unitLabel',
+                                                  style: const TextStyle(
+                                                    color: _kTextMid,
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.end,
+                                        children: [
+                                          Text(
+                                            'Rs ${lineTotal.toStringAsFixed(0)}',
+                                            style: const TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w900,
                                               color: _kOrange,
                                             ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 14),
-                                  Expanded(
-                                    flex: 5,
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          product.name,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w900,
-                                            color: _kTextDark,
                                           ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          product.category,
-                                          style: const TextStyle(
-                                            color: _kTextMid,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Expanded(
-                                    flex: 2,
-                                    child: Text(
-                                      'x$qty',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        color: _kTextDark,
+                                          if (product.category.isNotEmpty) ...[
+                                            const SizedBox(height: 3),
+                                            Text(
+                                              product.category,
+                                              style: const TextStyle(
+                                                fontSize: 10.5,
+                                                color: _kTextMid,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
                                       ),
-                                    ),
+                                    ],
                                   ),
-                                  Expanded(
-                                    flex: 2,
-                                    child: Text(
-                                      'Rs ${product.price.toStringAsFixed(0)}',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        color: _kTextDark,
-                                      ),
-                                    ),
+                                );
+                              },
+                            ),
+                            if (index != order.products.length - 1)
+                              const SizedBox(height: 10),
+                          ],
+
+                          const SizedBox(height: 16),
+
+                          // Summary Card
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: const Color(0xFFEDE8E4),
+                              ),
+                            ),
+                            child: Column(
+                              children: [
+                                _InvoiceSummaryRow(
+                                  label: 'Subtotal',
+                                  value:
+                                      'Rs ${_orderSubtotal(order).toStringAsFixed(2)}',
+                                ),
+                                _InvoiceSummaryRow(
+                                  label: 'Delivery fee',
+                                  value:
+                                      'Rs ${order.deliveryFee.toStringAsFixed(2)}',
+                                ),
+                                if (order.gstAmount > 0)
+                                  _InvoiceSummaryRow(
+                                    label: 'GST',
+                                    value:
+                                        'Rs ${order.gstAmount.toStringAsFixed(2)}',
                                   ),
-                                  Expanded(
-                                    flex: 2,
-                                    child: Text(
-                                      'Rs ${lineTotal.toStringAsFixed(0)}',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w900,
-                                        color: _kOrange,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              );
-                            },
+                                const Divider(height: 18),
+                                _InvoiceSummaryRow(
+                                  label: 'Total',
+                                  value: 'Rs ${order.total.toStringAsFixed(2)}',
+                                  highlighted: true,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  // ── Bottom Actions ──────────────────────────────────────
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      border: Border(
+                        top: BorderSide(
+                          color: Colors.black.withValues(alpha: 0.06),
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        if (isDelivered) ...[
+                          Expanded(
+                            child: _AdminInvoiceDownloadButton(order: order),
+                          ),
+                          const SizedBox(width: 12),
+                        ],
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => Navigator.of(context).pop(),
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            label: const Text(
+                              'Close',
+                              style: TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: _kTextDark,
+                              side: const BorderSide(color: Color(0xFFE2DDD8)),
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                _InvoiceSummaryRow(
-                  label: 'Subtotal',
-                  value: 'Rs ${_orderSubtotal(order).toStringAsFixed(2)}',
-                ),
-                _InvoiceSummaryRow(
-                  label: 'Delivery fee',
-                  value: 'Rs ${order.deliveryFee.toStringAsFixed(2)}',
-                ),
-                if (order.gstAmount > 0)
-                  _InvoiceSummaryRow(
-                    label: 'GST',
-                    value: 'Rs ${order.gstAmount.toStringAsFixed(2)}',
-                  ),
-                const Divider(height: 22),
-                _InvoiceSummaryRow(
-                  label: 'Total',
-                  value: 'Rs ${order.total.toStringAsFixed(2)}',
-                  highlighted: true,
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    if (order.status == OrderStatus.delivered ||
-                        order.deliveredAt != null) ...[
-                      Expanded(
-                        child: _AdminInvoiceDownloadButton(order: order),
-                      ),
-                      const SizedBox(width: 12),
-                    ],
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.close),
-                        label: const Text('Close'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -2138,51 +2362,67 @@ class _OrderActionCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _OrderActionBadge(
-          label: action?.label ?? 'Done',
-          isDone: action == null,
-        ),
-        if (onComplete != null && action != null) ...[
-          const SizedBox(height: 5),
-          TextButton.icon(
-            onPressed: onComplete,
-            icon: const Icon(Icons.task_alt_rounded, size: 15),
-            label: const Text('Complete with reason'),
-            style: TextButton.styleFrom(
-              foregroundColor: _kOrange,
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              textStyle: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
+    final hasComplete = onComplete != null && action != null;
+    final hasCancel = onCancel != null;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _OrderActionBadge(
+            label: action?.label ?? 'Done',
+            isDone: action == null,
           ),
-        ],
-        if (onCancel != null) ...[
-          const SizedBox(height: 3),
-          TextButton.icon(
-            onPressed: onCancel,
-            icon: const Icon(Icons.cancel_outlined, size: 15),
-            label: const Text('Cancel order'),
-            style: TextButton.styleFrom(
-              foregroundColor: const Color(0xFFB91C1C),
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              textStyle: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-              ),
+          if (hasComplete || hasCancel) ...[
+            const SizedBox(height: 6),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (hasComplete)
+                  TextButton.icon(
+                    onPressed: onComplete,
+                    icon: const Icon(Icons.task_alt_rounded, size: 15),
+                    label: const Text('Complete with reason'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: _kOrange,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 2,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      textStyle: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                if (hasComplete && hasCancel) const SizedBox(width: 8),
+                if (hasCancel)
+                  TextButton.icon(
+                    onPressed: onCancel,
+                    icon: const Icon(Icons.cancel_outlined, size: 15),
+                    label: const Text('Cancel order'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xFFB91C1C),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 2,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      textStyle: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+              ],
             ),
-          ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }

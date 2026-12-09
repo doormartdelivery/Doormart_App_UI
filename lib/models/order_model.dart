@@ -146,7 +146,11 @@ class OrderModel {
               cost: 0,
               stock: 0,
               imageUrl: item['imageUrl']?.toString() ?? '',
-              unit: item['unit']?.toString() ?? 'item',
+              unit: (item['unit']?.toString().trim().isNotEmpty ?? false)
+                  ? item['unit'].toString().trim()
+                  : ((item['productUnit']?.toString().trim().isNotEmpty ?? false)
+                        ? item['productUnit'].toString().trim()
+                        : 'item'),
             ),
           )
           .toList(),
