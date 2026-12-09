@@ -116,6 +116,7 @@ class BottomNavBar extends StatelessWidget {
                           activeIcon: Icons.favorite_rounded,
                           label: 'Wishlist',
                           isSelected: index == 3,
+                          badgeCount: state.favoritesCount,
                           onTap: () {
                             HapticFeedback.selectionClick();
                             onTap(3);
@@ -284,6 +285,7 @@ class _NavItem extends StatefulWidget {
     required this.label,
     required this.isSelected,
     required this.onTap,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
@@ -291,6 +293,7 @@ class _NavItem extends StatefulWidget {
   final String label;
   final bool isSelected;
   final VoidCallback onTap;
+  final int badgeCount;
 
   @override
   State<_NavItem> createState() => _NavItemState();
@@ -341,30 +344,62 @@ class _NavItemState extends State<_NavItem>
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            // Icon with animated pill background
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-              width: widget.isSelected ? 44 : 28,
-              height: 28,
-              decoration: BoxDecoration(
-                color: widget.isSelected ? _kOrangeLight : Colors.transparent,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Center(
-                child: ScaleTransition(
-                  scale: _scale,
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 180),
-                    child: Icon(
-                      widget.isSelected ? widget.activeIcon : widget.icon,
-                      key: ValueKey(widget.isSelected),
-                      size: 22,
-                      color: widget.isSelected ? _kOrange : _kTextMid,
+            // Icon with animated pill background + optional count badge
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  width: widget.isSelected ? 44 : 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: widget.isSelected ? _kOrangeLight : Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Center(
+                    child: ScaleTransition(
+                      scale: _scale,
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        child: Icon(
+                          widget.isSelected ? widget.activeIcon : widget.icon,
+                          key: ValueKey(widget.isSelected),
+                          size: 22,
+                          color: widget.isSelected ? _kOrange : _kTextMid,
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
+                if (widget.badgeCount > 0)
+                  Positioned(
+                    top: -4,
+                    right: -6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4.5,
+                        vertical: 1.5,
+                      ),
+                      constraints: const BoxConstraints(minWidth: 16),
+                      decoration: BoxDecoration(
+                        color: _kOrange,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: Colors.white, width: 1.5),
+                      ),
+                      child: Text(
+                        widget.badgeCount > 99 ? '99+' : '${widget.badgeCount}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w900,
+                          height: 1.1,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
 
             const SizedBox(height: 3),
