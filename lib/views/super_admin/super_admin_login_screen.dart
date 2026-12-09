@@ -235,10 +235,8 @@ class _SuperAdminLoginScreenState extends State<SuperAdminLoginScreen>
                                   letterSpacing: 0.1,
                                 ),
                               ),
-                              icon: const Icon(Icons.shopping_bag_rounded),
-                              label: const Text(
-                                'Continue shopping as customer',
-                              ),
+                              icon: const Icon(Icons.person_outline_rounded),
+                              label: const Text('Go to User Login'),
                             ),
                           ),
 

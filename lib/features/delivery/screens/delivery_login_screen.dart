@@ -7,6 +7,7 @@ import '../../../../models/user_model.dart';
 import '../../../../providers/app_state.dart';
 import '../../../../services/session_service.dart';
 import '../../../../views/user/forgot_password_screen.dart';
+import '../../../../views/user/login_screen.dart';
 import '../providers/delivery_provider.dart';
 import 'delivery_home_screen.dart';
 import 'delivery_register_screen.dart';
@@ -169,6 +170,40 @@ class _DeliveryLoginScreenState extends State<DeliveryLoginScreen>
                             icon: Icons.login_rounded,
                             loading: _loading,
                             onTap: _login,
+                          ),
+
+                          const SizedBox(height: 14),
+
+                          SizedBox(
+                            width: double.infinity,
+                            height: 50,
+                            child: OutlinedButton.icon(
+                              onPressed: _loading
+                                  ? null
+                                  : () => Navigator.pushNamed(
+                                      context,
+                                      LoginScreen.routeName,
+                                    ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: _kOrangeDeep,
+                                backgroundColor: _kOrangeLight,
+                                side: BorderSide(
+                                  color: _kOrange.withValues(alpha: 0.35),
+                                  width: 1.4,
+                                ),
+                                elevation: 3,
+                                shadowColor: _kOrange.withValues(alpha: 0.16),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                textStyle: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.1,
+                                ),
+                              ),
+                              icon: const Icon(Icons.person_outline_rounded),
+                              label: const Text('Go to User Login'),
+                            ),
                           ),
 
                           const SizedBox(height: 24),
