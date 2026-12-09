@@ -12,9 +12,9 @@ class NotificationService {
 
   static final NotificationService instance = NotificationService._();
 
-  // Permanent channel ID. Do not change it: Android locks channel settings
-  // after creation, and changing it can remove sound for installed users.
-  static const String channelId = 'doormart_alerts_v1';
+  // Android notification channels are immutable after creation. v2 moves
+  // production installs off the old channel that may have been silent.
+  static const String channelId = 'doormart_alerts_v2';
   static const String channelName = 'Doormart Alerts';
   static const String channelDescription =
       'Sound alerts for orders and account notifications';
@@ -64,6 +64,9 @@ class NotificationService {
     );
     await androidImplementation?.deleteNotificationChannel(
       channelId: 'delivery_orders_v3',
+    );
+    await androidImplementation?.deleteNotificationChannel(
+      channelId: 'doormart_alerts_v1',
     );
     await androidImplementation?.createNotificationChannel(
       const AndroidNotificationChannel(
