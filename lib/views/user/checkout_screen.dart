@@ -522,6 +522,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                       locating: _locatingGuest,
                                       hasLocation:
                                           _guestLat != null && _guestLng != null,
+                                      latitude: _guestLat,
+                                      longitude: _guestLng,
                                       locationNotice: _locationNotice,
                                       onSignIn: () => Navigator.pushNamed(
                                         context,
@@ -2677,6 +2679,8 @@ class _GuestCheckoutDetailsSection extends StatelessWidget {
     required this.instructionsCtrl,
     required this.locating,
     required this.hasLocation,
+    this.latitude,
+    this.longitude,
     this.locationNotice,
     required this.onSignIn,
     required this.onUseLocation,
@@ -2697,6 +2701,8 @@ class _GuestCheckoutDetailsSection extends StatelessWidget {
   final TextEditingController instructionsCtrl;
   final bool locating;
   final bool hasLocation;
+  final double? latitude;
+  final double? longitude;
   final String? locationNotice;
   final VoidCallback onSignIn;
   final VoidCallback onUseLocation;
@@ -2935,23 +2941,39 @@ class _GuestCheckoutDetailsSection extends StatelessWidget {
                       color: _kGreen.withValues(alpha: 0.35),
                     ),
                   ),
-                  child: const Row(
+                  child: Row(
                     children: [
-                      Icon(
+                      const Icon(
                         Icons.check_circle_rounded,
                         size: 16,
                         color: _kGreen,
                       ),
-                      SizedBox(width: 8),
+                      const SizedBox(width: 8),
                       Expanded(
-                        child: Text(
-                          'GPS location detected — delivery fee calculated accurately.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF15803D),
-                            height: 1.35,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'GPS location detected — delivery fee calculated accurately.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF15803D),
+                                height: 1.35,
+                              ),
+                            ),
+                            if (latitude != null && longitude != null) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                'Lat: ${latitude!.toStringAsFixed(5)} · Long: ${longitude!.toStringAsFixed(5)}',
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF166534),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ],
