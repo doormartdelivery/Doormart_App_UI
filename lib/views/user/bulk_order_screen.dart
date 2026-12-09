@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -420,149 +422,13 @@ class _BulkOrderScreenState extends State<BulkOrderScreen> {
   @override
   Widget build(BuildContext context) {
     if (_requestNumber != null && _requestNumber!.isNotEmpty) {
-      return Scaffold(
-        backgroundColor: _kBg,
-        body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Container(
-                constraints: const BoxConstraints(maxWidth: 440),
-                padding: const EdgeInsets.all(28),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(28),
-                  border: Border.all(color: _kBorder),
-                  boxShadow: [
-                    BoxShadow(
-                      color: _kOrange.withValues(alpha: 0.14),
-                      blurRadius: 28,
-                      offset: const Offset(0, 14),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 78,
-                      height: 78,
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: LinearGradient(
-                          colors: [Color(0xFFFF9A2E), _kOrange],
-                        ),
-                      ),
-                      child: const Icon(
-                        Icons.check_circle_rounded,
-                        color: Colors.white,
-                        size: 42,
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    const Text(
-                      'Bulk request received',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w900,
-                        color: _kInk,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Our team will review stock, bulk pricing and delivery timing, then contact you shortly.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        color: _kMuted,
-                        height: 1.45,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 16,
-                        horizontal: 18,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _kInk,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: const Color(0xFFFCD34D).withValues(alpha: 0.6),
-                        ),
-                      ),
-                      child: Column(
-                        children: [
-                          const Text(
-                            'REQUEST ID',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFFFED7AA),
-                              letterSpacing: 1.0,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            _requestNumber!,
-                            style: const TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w900,
-                              color: Color(0xFFFDE68A),
-                              letterSpacing: 1.2,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: () => setState(() => _requestNumber = null),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: _kOrange,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                        ),
-                        child: const Text(
-                          'Submit another request',
-                          style: TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pushNamedAndRemoveUntil(
-                          context,
-                          UserHomeScreen.routeName,
-                          (route) => false,
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: _kOrangeDeep,
-                          side: const BorderSide(color: _kBorder),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                        ),
-                        child: const Text(
-                          'Back to Home',
-                          style: TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+      return _BulkRequestSuccessView(
+        requestNumber: _requestNumber!,
+        onSubmitAnother: () => setState(() => _requestNumber = null),
+        onBackHome: () => Navigator.pushNamedAndRemoveUntil(
+          context,
+          UserHomeScreen.routeName,
+          (route) => false,
         ),
       );
     }
@@ -1478,6 +1344,680 @@ class _SelectedItemCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _BulkRequestSuccessView extends StatefulWidget {
+  const _BulkRequestSuccessView({
+    required this.requestNumber,
+    required this.onSubmitAnother,
+    required this.onBackHome,
+  });
+
+  final String requestNumber;
+  final VoidCallback onSubmitAnother;
+  final VoidCallback onBackHome;
+
+  @override
+  State<_BulkRequestSuccessView> createState() =>
+      _BulkRequestSuccessViewState();
+}
+
+class _BulkRequestSuccessViewState extends State<_BulkRequestSuccessView>
+    with TickerProviderStateMixin {
+  late final AnimationController _entryCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 650),
+  )..forward();
+
+  late final AnimationController _floatCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2600),
+  )..repeat();
+
+  bool _copied = false;
+
+  @override
+  void dispose() {
+    _entryCtrl.dispose();
+    _floatCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _copyRequestId() async {
+    await Clipboard.setData(ClipboardData(text: widget.requestNumber));
+    HapticFeedback.selectionClick();
+    if (!mounted) return;
+    setState(() => _copied = true);
+    showToast(context, 'Request ID copied');
+    Future<void>.delayed(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entryCurve = CurvedAnimation(
+      parent: _entryCtrl,
+      curve: Curves.easeOutCubic,
+    );
+
+    return Scaffold(
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color(0xFFFFFAF5),
+                  Color(0xFFFFEFE3),
+                  Color(0xFFFFE2CC),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            top: -70,
+            right: -50,
+            child: Container(
+              width: 240,
+              height: 240,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    _kOrange.withValues(alpha: 0.20),
+                    _kOrange.withValues(alpha: 0.0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: -80,
+            left: -60,
+            child: Container(
+              width: 260,
+              height: 260,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    const Color(0xFF22C55E).withValues(alpha: 0.14),
+                    const Color(0xFF22C55E).withValues(alpha: 0.0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 24,
+                ),
+                child: FadeTransition(
+                  opacity: entryCurve,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, 0.06),
+                      end: Offset.zero,
+                    ).animate(entryCurve),
+                    child: Container(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(32),
+                        color: const Color(0xFFE7D3C3),
+                        boxShadow: [
+                          BoxShadow(
+                            color: _kOrange.withValues(alpha: 0.22),
+                            blurRadius: 34,
+                            offset: const Offset(0, 18),
+                          ),
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.08),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      padding: const EdgeInsets.only(bottom: 7),
+                      child: Container(
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(32),
+                          border: Border.all(color: Colors.white, width: 1.5),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // ── 3D Hero Banner ─────────────────────────────
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.fromLTRB(
+                                24,
+                                24,
+                                24,
+                                28,
+                              ),
+                              decoration: const BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    Color(0xFFFF8533),
+                                    Color(0xFFE8541A),
+                                    Color(0xFFC23B0C),
+                                  ],
+                                ),
+                              ),
+                              child: AnimatedBuilder(
+                                animation: _floatCtrl,
+                                builder: (context, _) {
+                                  final t = _floatCtrl.value;
+                                  final bob = math.sin(t * 2 * math.pi) * 4.0;
+                                  final pulse1 = t;
+                                  final pulse2 = (t + 0.5) % 1.0;
+
+                                  return Column(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.18,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
+                                          border: Border.all(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.35,
+                                            ),
+                                          ),
+                                        ),
+                                        child: const Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              Icons.verified_rounded,
+                                              color: Color(0xFF86EFAC),
+                                              size: 14,
+                                            ),
+                                            SizedBox(width: 6),
+                                            Text(
+                                              'BULK ORDER LOGGED',
+                                              style: TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w900,
+                                                letterSpacing: 1.0,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(height: 16),
+                                      SizedBox(
+                                        width: 112,
+                                        height: 112,
+                                        child: Stack(
+                                          alignment: Alignment.center,
+                                          children: [
+                                            _BulkHaloRing(progress: pulse1),
+                                            _BulkHaloRing(progress: pulse2),
+                                            Transform.translate(
+                                              offset: Offset(0, bob),
+                                              child: Container(
+                                                width: 78,
+                                                height: 78,
+                                                decoration: BoxDecoration(
+                                                  shape: BoxShape.circle,
+                                                  gradient:
+                                                      const LinearGradient(
+                                                        begin:
+                                                            Alignment.topLeft,
+                                                        end: Alignment
+                                                            .bottomRight,
+                                                        colors: [
+                                                          Color(0xFF4ADE80),
+                                                          Color(0xFF16A34A),
+                                                        ],
+                                                      ),
+                                                  border: Border.all(
+                                                    color: Colors.white,
+                                                    width: 3,
+                                                  ),
+                                                  boxShadow: [
+                                                    BoxShadow(
+                                                      color: Colors.black
+                                                          .withValues(
+                                                            alpha: 0.22,
+                                                          ),
+                                                      blurRadius: 18,
+                                                      offset: const Offset(
+                                                        0,
+                                                        8,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                                child: const Icon(
+                                                  Icons.check_rounded,
+                                                  color: Colors.white,
+                                                  size: 42,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      const Text(
+                                        'Bulk request received',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 24,
+                                          fontWeight: FontWeight.w900,
+                                          color: Colors.white,
+                                          letterSpacing: -0.4,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        'Our team will review stock, bulk pricing and delivery timing, then contact you shortly.',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          color: Colors.white.withValues(
+                                            alpha: 0.90,
+                                          ),
+                                          height: 1.45,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ),
+
+                            // ── Ticket, Next Steps & Actions ───────────────
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                22,
+                                20,
+                                22,
+                                24,
+                              ),
+                              child: Column(
+                                children: [
+                                  // 3D Request Ticket
+                                  Container(
+                                    width: double.infinity,
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(20),
+                                      color: const Color(0xFF230A03),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: _kInk.withValues(alpha: 0.25),
+                                          blurRadius: 16,
+                                          offset: const Offset(0, 8),
+                                        ),
+                                      ],
+                                    ),
+                                    padding: const EdgeInsets.only(bottom: 4),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 16,
+                                        horizontal: 18,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        gradient: const LinearGradient(
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                          colors: [
+                                            Color(0xFF5A1D0A),
+                                            Color(0xFF3A1105),
+                                          ],
+                                        ),
+                                        borderRadius: BorderRadius.circular(20),
+                                        border: Border.all(
+                                          color: const Color(
+                                            0xFFFCD34D,
+                                          ).withValues(alpha: 0.55),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                const Text(
+                                                  'REQUEST ID',
+                                                  style: TextStyle(
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: Color(0xFFFED7AA),
+                                                    letterSpacing: 1.1,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  widget.requestNumber,
+                                                  style: const TextStyle(
+                                                    fontSize: 20,
+                                                    fontWeight: FontWeight.w900,
+                                                    color: Color(0xFFFDE68A),
+                                                    letterSpacing: 1.1,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          Material(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.12,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                            child: InkWell(
+                                              onTap: _copyRequestId,
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 12,
+                                                      vertical: 8,
+                                                    ),
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
+                                                      _copied
+                                                          ? Icons.check_rounded
+                                                          : Icons.copy_rounded,
+                                                      color: const Color(
+                                                        0xFFFDE68A,
+                                                      ),
+                                                      size: 16,
+                                                    ),
+                                                    const SizedBox(width: 5),
+                                                    Text(
+                                                      _copied
+                                                          ? 'Copied'
+                                                          : 'Copy',
+                                                      style: const TextStyle(
+                                                        color: Color(
+                                                          0xFFFDE68A,
+                                                        ),
+                                                        fontSize: 12,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+
+                                  const SizedBox(height: 16),
+
+                                  // What happens next card
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(14),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFFFF8F2),
+                                      borderRadius: BorderRadius.circular(18),
+                                      border: Border.all(color: _kBorder),
+                                    ),
+                                    child: const Column(
+                                      children: [
+                                        _SuccessStepRow(
+                                          icon: Icons.inventory_2_rounded,
+                                          title: 'Stock & Pricing Review',
+                                          subtitle:
+                                              'We verify warehouse stock & wholesale rates',
+                                        ),
+                                        SizedBox(height: 10),
+                                        _SuccessStepRow(
+                                          icon: Icons.local_shipping_rounded,
+                                          title: 'Delivery Slot Planned',
+                                          subtitle:
+                                              'Best transport timing matched to your schedule',
+                                        ),
+                                        SizedBox(height: 10),
+                                        _SuccessStepRow(
+                                          icon: Icons.support_agent_rounded,
+                                          title: 'Direct Confirmation',
+                                          subtitle:
+                                              'Our team will reach out to confirm your quote',
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+
+                                  const SizedBox(height: 20),
+
+                                  // 3D Primary Button
+                                  Container(
+                                    width: double.infinity,
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(18),
+                                      color: _kOrangeDeep,
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: _kOrange.withValues(
+                                            alpha: 0.34,
+                                          ),
+                                          blurRadius: 16,
+                                          offset: const Offset(0, 8),
+                                        ),
+                                      ],
+                                    ),
+                                    padding: const EdgeInsets.only(bottom: 4),
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        gradient: const LinearGradient(
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                          colors: [
+                                            Color(0xFFFF7A2E),
+                                            _kOrange,
+                                          ],
+                                        ),
+                                        borderRadius: BorderRadius.circular(18),
+                                      ),
+                                      child: Material(
+                                        color: Colors.transparent,
+                                        child: InkWell(
+                                          onTap: widget.onSubmitAnother,
+                                          borderRadius: BorderRadius.circular(
+                                            18,
+                                          ),
+                                          child: const Padding(
+                                            padding: EdgeInsets.symmetric(
+                                              vertical: 15,
+                                            ),
+                                            child: Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: [
+                                                Icon(
+                                                  Icons
+                                                      .add_shopping_cart_rounded,
+                                                  color: Colors.white,
+                                                  size: 19,
+                                                ),
+                                                SizedBox(width: 8),
+                                                Text(
+                                                  'Submit another request',
+                                                  style: TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 15,
+                                                    fontWeight: FontWeight.w900,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: OutlinedButton.icon(
+                                      onPressed: widget.onBackHome,
+                                      icon: const Icon(
+                                        Icons.home_rounded,
+                                        size: 18,
+                                      ),
+                                      label: const Text(
+                                        'Back to Home',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: _kOrangeDeep,
+                                        side: const BorderSide(
+                                          color: _kBorder,
+                                          width: 1.5,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 14,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BulkHaloRing extends StatelessWidget {
+  const _BulkHaloRing({required this.progress});
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = 78.0 + (34.0 * progress);
+    final alpha = (1.0 - progress).clamp(0.0, 1.0) * 0.42;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: Colors.white.withValues(alpha: alpha),
+          width: 2.2,
+        ),
+      ),
+    );
+  }
+}
+
+class _SuccessStepRow extends StatelessWidget {
+  const _SuccessStepRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFFFFE5D0), Color(0xFFFFCFA8)],
+            ),
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: [
+              BoxShadow(
+                color: _kOrange.withValues(alpha: 0.14),
+                blurRadius: 8,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Icon(icon, color: _kOrangeDeep, size: 19),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: _kInk,
+                ),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                subtitle,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: _kMuted,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

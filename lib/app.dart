@@ -8,10 +8,7 @@ import 'notifications/notification_payload.dart';
 import 'core/role_access.dart';
 import 'providers/app_state.dart';
 import 'features/delivery/providers/delivery_provider.dart';
-import 'features/delivery/screens/delivery_home_screen.dart';
 import 'features/delivery/screens/delivery_status_screen.dart';
-import 'views/vendor/vendor_dashboard_screen.dart';
-import 'views/user/user_home_screen.dart';
 import 'views/user/splash_screen.dart';
 
 class DoormartDeliveryApp extends StatefulWidget {
@@ -60,51 +57,31 @@ class _DoormartDeliveryAppState extends State<DoormartDeliveryApp> {
 
   Future<void> _handleNotificationTap(NotificationPayload payload) async {
     final navigator = DoormartDeliveryApp.navigatorKey.currentState;
-    if (navigator == null) {
+    final state = _appState;
+    if (navigator == null || state == null) {
       _pendingNotification = payload;
       return;
     }
 
-    final state = _appState;
-    if (state == null) {
-      _pendingNotification = payload;
-      return;
+    if (state.user == null && !state.isGuest) {
+      await state.bootstrap();
     }
+    if (!mounted) return;
+
     final approvalStatus = (state.user?.approvalStatus ?? 'approved')
         .toLowerCase();
     final targetRoute =
         state.user?.role == 'delivery_person' && approvalStatus != 'approved'
         ? DeliveryStatusScreen.routeName
         : RoleAccess.dashboardForRole(state.user?.role);
-    navigator.pushNamedAndRemoveUntil(switch (targetRoute) {
-      DeliveryHomeScreen.routeName => DeliveryHomeScreen.routeName,
-      DeliveryStatusScreen.routeName => DeliveryStatusScreen.routeName,
-      VendorDashboardScreen.routeName => VendorDashboardScreen.routeName,
-      _ => UserHomeScreen.routeName,
-    }, (route) => route.isFirst);
+    navigator.pushNamedAndRemoveUntil(targetRoute, (route) => route.isFirst);
   }
 
   void _flushPendingNotification() {
     final payload = _pendingNotification;
     if (payload == null) return;
     _pendingNotification = null;
-    final navigator = DoormartDeliveryApp.navigatorKey.currentState;
-    if (navigator == null) return;
-
-    final state = _appState;
-    if (state == null) return;
-    final approvalStatus = (state.user?.approvalStatus ?? 'approved')
-        .toLowerCase();
-    final targetRoute =
-        state.user?.role == 'delivery_person' && approvalStatus != 'approved'
-        ? DeliveryStatusScreen.routeName
-        : RoleAccess.dashboardForRole(state.user?.role);
-    navigator.pushNamedAndRemoveUntil(switch (targetRoute) {
-      DeliveryHomeScreen.routeName => DeliveryHomeScreen.routeName,
-      DeliveryStatusScreen.routeName => DeliveryStatusScreen.routeName,
-      VendorDashboardScreen.routeName => VendorDashboardScreen.routeName,
-      _ => UserHomeScreen.routeName,
-    }, (route) => route.isFirst);
+    _handleNotificationTap(payload);
   }
 
   @override

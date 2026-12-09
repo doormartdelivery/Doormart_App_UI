@@ -2282,48 +2282,55 @@ class _SummaryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final displayText = valueText ?? 'Rs ${value.toStringAsFixed(2)}';
     final textColor = valueColor ?? (bold ? _kOrange : _kTextDark);
-    final labelStyle = TextStyle(
-      fontSize: bold ? 17 : 15,
-      height: 1.25,
-      color: bold ? _kTextDark : const Color(0xFF666666),
-      fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
-    );
-    final valueStyle = TextStyle(
-      fontSize: bold ? 20 : 15,
-      height: 1.2,
-      color: textColor,
-      fontWeight: bold ? FontWeight.w900 : FontWeight.w600,
-    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final stacked = constraints.maxWidth < 280;
+        final narrow = constraints.maxWidth < 280;
+        final labelStyle = TextStyle(
+          fontSize: bold ? (narrow ? 15 : 17) : (narrow ? 13.5 : 15),
+          height: 1.25,
+          color: bold ? _kTextDark : const Color(0xFF666666),
+          fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
+        );
+        final valueStyle = TextStyle(
+          fontSize: bold ? (narrow ? 17 : 20) : (narrow ? 13.5 : 15),
+          height: 1.2,
+          color: textColor,
+          fontWeight: bold ? FontWeight.w900 : FontWeight.w600,
+        );
+
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),
-          child: stacked
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label, style: labelStyle),
-                    const SizedBox(height: 3),
-                    Text(displayText, style: valueStyle),
-                  ],
-                )
-              : Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        label,
-                        maxLines: 2,
-                        softWrap: true,
-                        style: labelStyle,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(displayText, style: valueStyle),
-                  ],
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  softWrap: true,
+                  style: labelStyle,
                 ),
+              ),
+              const SizedBox(width: 10),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: constraints.maxWidth * 0.48,
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    displayText,
+                    textAlign: TextAlign.right,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: valueStyle,
+                  ),
+                ),
+              ),
+            ],
+          ),
         );
       },
     );
@@ -2774,9 +2781,6 @@ class _GuestCheckoutDetailsSection extends StatelessWidget {
               const _AccountPerkRow(
                 text: 'Live delivery map tracking, order history & Buy Again',
               ),
-              const _AccountPerkRow(
-                text: 'Coupons & promo discounts, push alerts & scheduled orders',
-              ),
             ],
           ),
         ),
@@ -2852,8 +2856,8 @@ class _GuestCheckoutDetailsSection extends StatelessWidget {
                   ),
                 ],
               ),
-              if (locationNotice != null) ...[
-                const SizedBox(height: 10),
+              const SizedBox(height: 10),
+              if (locationNotice != null)
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(10),
@@ -2885,8 +2889,74 @@ class _GuestCheckoutDetailsSection extends StatelessWidget {
                       ),
                     ],
                   ),
+                )
+              else if (!hasLocation)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF4EC),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: _kOrange.withValues(alpha: 0.32),
+                    ),
+                  ),
+                  child: const Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.gps_fixed_rounded,
+                        size: 16,
+                        color: _kOrangeDeep,
+                      ),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Please turn on GPS and tap "Use current location" to find the exact delivery fee.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: _kOrangeDeep,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFECFDF5),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: _kGreen.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(
+                        Icons.check_circle_rounded,
+                        size: 16,
+                        color: _kGreen,
+                      ),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'GPS location detected — delivery fee calculated accurately.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF15803D),
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ],
               const SizedBox(height: 12),
               TextField(
                 controller: line1Ctrl,
