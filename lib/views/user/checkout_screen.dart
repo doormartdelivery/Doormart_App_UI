@@ -52,6 +52,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   final _guestStateCtrl = TextEditingController();
   final _guestPincodeCtrl = TextEditingController();
   final _guestInstructionsCtrl = TextEditingController();
+  final _guestFormKey = GlobalKey<FormState>();
+  bool _guestFormSubmitted = false;
+  bool _updatingSummary = false;
   final _scrollCtrl = ScrollController();
   double? _guestLat;
   double? _guestLng;
@@ -225,70 +228,81 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     AppState state, {
     bool silent = false,
   }) async {
-    if (!_isGuestDetailsValid()) {
-      showToast(
-        context,
-        'Enter name, 10-digit mobile, address line 1, city, and 6-digit pincode.',
-      );
+    if (mounted) {
+      setState(() => _guestFormSubmitted = true);
+    }
+    final formValid =
+        _guestFormKey.currentState?.validate() ?? _isGuestDetailsValid();
+    if (!formValid || !_isGuestDetailsValid()) {
+      showToast(context, 'Please check the highlighted delivery details.');
       return null;
     }
-    if (_guestLat == null || _guestLng == null) {
-      try {
-        final query = [
-          _guestLine1Ctrl.text.trim(),
-          _guestAreaCtrl.text.trim(),
-          _guestCityCtrl.text.trim(),
-          _guestStateCtrl.text.trim(),
-          _guestPincodeCtrl.text.trim(),
-        ].where((e) => e.isNotEmpty).join(', ');
-        final locations = await Geocoding().locationFromAddress(query);
-        if (locations.isNotEmpty) {
-          _guestLat = locations.first.latitude;
-          _guestLng = locations.first.longitude;
-        }
-      } catch (_) {}
-    }
-    final payload = _buildGuestDetailsPayload();
-    await state.saveGuestDetails(payload);
-    final addr = state.guestAddressModel();
-    state.selectedAddress = addr;
-    if (silent && state.checkoutSummary != null) {
-      return addr;
-    }
-    state.checkoutSummary = null;
-    final future = state.loadCheckoutSummary(
-      address: addr,
-      guestDetailsOverride: payload,
-    );
-    if (mounted) {
-      setState(() {
-        _summaryFuture = future;
-      });
+    if (!silent && mounted) {
+      setState(() => _updatingSummary = true);
     }
     try {
-      await future;
-    } catch (e) {
-      if (!silent && mounted) {
-        showToast(context, 'Could not fetch server summary: $e');
+      if (_guestLat == null || _guestLng == null) {
+        try {
+          final query = [
+            _guestLine1Ctrl.text.trim(),
+            _guestAreaCtrl.text.trim(),
+            _guestCityCtrl.text.trim(),
+            _guestStateCtrl.text.trim(),
+            _guestPincodeCtrl.text.trim(),
+          ].where((e) => e.isNotEmpty).join(', ');
+          final locations = await Geocoding().locationFromAddress(query);
+          if (locations.isNotEmpty) {
+            _guestLat = locations.first.latitude;
+            _guestLng = locations.first.longitude;
+          }
+        } catch (_) {}
       }
-      return addr;
-    }
-    if (silent || !mounted) return addr;
-    showToast(context, 'Delivery summary updated');
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scrollCtrl.hasClients) return;
-      unawaited(
-        _scrollCtrl.animateTo(
-          (_scrollCtrl.position.maxScrollExtent * 0.55).clamp(
-            0.0,
-            _scrollCtrl.position.maxScrollExtent,
-          ),
-          duration: const Duration(milliseconds: 350),
-          curve: Curves.easeOutCubic,
-        ),
+      final payload = _buildGuestDetailsPayload();
+      await state.saveGuestDetails(payload);
+      final addr = state.guestAddressModel();
+      state.selectedAddress = addr;
+      if (silent && state.checkoutSummary != null) {
+        return addr;
+      }
+      state.checkoutSummary = null;
+      final future = state.loadCheckoutSummary(
+        address: addr,
+        guestDetailsOverride: payload,
       );
-    });
-    return addr;
+      if (mounted) {
+        setState(() {
+          _summaryFuture = future;
+        });
+      }
+      try {
+        await future;
+      } catch (e) {
+        if (!silent && mounted) {
+          showToast(context, 'Could not fetch server summary: $e');
+        }
+        return addr;
+      }
+      if (silent || !mounted) return addr;
+      showToast(context, 'Delivery summary updated');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scrollCtrl.hasClients) return;
+        unawaited(
+          _scrollCtrl.animateTo(
+            (_scrollCtrl.position.maxScrollExtent * 0.55).clamp(
+              0.0,
+              _scrollCtrl.position.maxScrollExtent,
+            ),
+            duration: const Duration(milliseconds: 350),
+            curve: Curves.easeOutCubic,
+          ),
+        );
+      });
+      return addr;
+    } finally {
+      if (!silent && mounted) {
+        setState(() => _updatingSummary = false);
+      }
+    }
   }
 
   Future<void> _resetGuestDetails(AppState state) async {
@@ -306,6 +320,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     _guestLng = null;
     _locationNotice = null;
     _summaryFuture = null;
+    _guestFormSubmitted = false;
+    _guestFormKey.currentState?.reset();
     await state.clearGuestDetails();
     if (!mounted) return;
     setState(() {});
@@ -509,6 +525,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               index: 1,
                               child: isGuest
                                   ? _GuestCheckoutDetailsSection(
+                                      formKey: _guestFormKey,
+                                      autovalidateMode: _guestFormSubmitted
+                                          ? AutovalidateMode.onUserInteraction
+                                          : AutovalidateMode.disabled,
+                                      updatingSummary: _updatingSummary,
                                       nameCtrl: _guestNameCtrl,
                                       phoneCtrl: _guestPhoneCtrl,
                                       emailCtrl: _guestEmailCtrl,
@@ -2667,6 +2688,9 @@ class _InfoCard extends StatelessWidget {
 
 class _GuestCheckoutDetailsSection extends StatelessWidget {
   const _GuestCheckoutDetailsSection({
+    required this.formKey,
+    required this.autovalidateMode,
+    required this.updatingSummary,
     required this.nameCtrl,
     required this.phoneCtrl,
     required this.emailCtrl,
@@ -2689,6 +2713,9 @@ class _GuestCheckoutDetailsSection extends StatelessWidget {
     required this.onChanged,
   });
 
+  final GlobalKey<FormState> formKey;
+  final AutovalidateMode autovalidateMode;
+  final bool updatingSummary;
   final TextEditingController nameCtrl;
   final TextEditingController phoneCtrl;
   final TextEditingController emailCtrl;
@@ -2730,6 +2757,15 @@ class _GuestCheckoutDetailsSection extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: _kOrange, width: 1.4),
       ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0xFFEF4444), width: 1.2),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: Color(0xFFEF4444), width: 1.5),
+      ),
+      errorMaxLines: 2,
     );
   }
 
@@ -2798,37 +2834,67 @@ class _GuestCheckoutDetailsSection extends StatelessWidget {
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: _kBorder),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                onChanged: (_) => onChanged(),
-                textCapitalization: TextCapitalization.words,
-                decoration: _decoration('Full name *', hint: 'Enter your name'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: phoneCtrl,
-                onChanged: (_) => onChanged(),
-                keyboardType: TextInputType.phone,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                maxLength: 10,
-                decoration: _decoration(
-                  'Mobile number *',
-                  hint: '10-digit mobile number',
-                ).copyWith(counterText: ''),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: emailCtrl,
-                onChanged: (_) => onChanged(),
-                keyboardType: TextInputType.emailAddress,
-                decoration: _decoration(
-                  'Email (optional)',
-                  hint: 'For order confirmation email',
+          child: Form(
+            key: formKey,
+            autovalidateMode: autovalidateMode,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextFormField(
+                  controller: nameCtrl,
+                  onChanged: (_) => onChanged(),
+                  textCapitalization: TextCapitalization.words,
+                  decoration: _decoration(
+                    'Full name *',
+                    hint: 'Enter your name',
+                  ),
+                  validator: (v) {
+                    final text = (v ?? '').trim();
+                    if (text.isEmpty) return 'Enter your full name';
+                    if (text.length < 2) {
+                      return 'Name must be at least 2 characters';
+                    }
+                    return null;
+                  },
                 ),
-              ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: phoneCtrl,
+                  onChanged: (_) => onChanged(),
+                  keyboardType: TextInputType.phone,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  maxLength: 10,
+                  decoration: _decoration(
+                    'Mobile number *',
+                    hint: '10-digit mobile number',
+                  ).copyWith(counterText: ''),
+                  validator: (v) {
+                    final digits = (v ?? '').replaceAll(RegExp(r'\D'), '');
+                    if (digits.isEmpty) return 'Enter your mobile number';
+                    if (digits.length != 10) {
+                      return 'Enter a valid 10-digit mobile number';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: emailCtrl,
+                  onChanged: (_) => onChanged(),
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: _decoration(
+                    'Email (optional)',
+                    hint: 'For order confirmation email',
+                  ),
+                  validator: (v) {
+                    final text = (v ?? '').trim();
+                    if (text.isEmpty) return null;
+                    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(text)) {
+                      return 'Enter a valid email address';
+                    }
+                    return null;
+                  },
+                ),
               const SizedBox(height: 14),
               Row(
                 children: [
@@ -2980,19 +3046,25 @@ class _GuestCheckoutDetailsSection extends StatelessWidget {
                   ),
                 ),
               const SizedBox(height: 12),
-              TextField(
+              TextFormField(
                 controller: line1Ctrl,
                 onChanged: (_) => onChanged(),
                 decoration: _decoration(
                   'House / Flat / Street *',
                   hint: 'Address line 1',
                 ),
+                validator: (v) {
+                  if ((v ?? '').trim().isEmpty) {
+                    return 'Enter house, flat, or street address';
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: 10),
               Row(
                 children: [
                   Expanded(
-                    child: TextField(
+                    child: TextFormField(
                       controller: areaCtrl,
                       onChanged: (_) => onChanged(),
                       decoration: _decoration('Area / Locality'),
@@ -3000,7 +3072,7 @@ class _GuestCheckoutDetailsSection extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: TextField(
+                    child: TextFormField(
                       controller: landmarkCtrl,
                       onChanged: (_) => onChanged(),
                       decoration: _decoration('Landmark'),
@@ -3010,17 +3082,22 @@ class _GuestCheckoutDetailsSection extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: TextField(
+                    child: TextFormField(
                       controller: cityCtrl,
                       onChanged: (_) => onChanged(),
                       decoration: _decoration('City *'),
+                      validator: (v) {
+                        if ((v ?? '').trim().isEmpty) return 'Enter city';
+                        return null;
+                      },
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: TextField(
+                    child: TextFormField(
                       controller: pincodeCtrl,
                       onChanged: (_) => onChanged(),
                       keyboardType: TextInputType.number,
@@ -3029,18 +3106,26 @@ class _GuestCheckoutDetailsSection extends StatelessWidget {
                       decoration: _decoration('Pincode *').copyWith(
                         counterText: '',
                       ),
+                      validator: (v) {
+                        final digits = (v ?? '').trim();
+                        if (digits.isEmpty) return 'Enter 6-digit pincode';
+                        if (!RegExp(r'^\d{6}$').hasMatch(digits)) {
+                          return 'Enter valid 6-digit pincode';
+                        }
+                        return null;
+                      },
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 10),
-              TextField(
+              TextFormField(
                 controller: stateCtrl,
                 onChanged: (_) => onChanged(),
                 decoration: _decoration('State'),
               ),
               const SizedBox(height: 10),
-              TextField(
+              TextFormField(
                 controller: instructionsCtrl,
                 onChanged: (_) => onChanged(),
                 maxLines: 2,
@@ -3053,22 +3138,54 @@ class _GuestCheckoutDetailsSection extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: FilledButton.icon(
-                      onPressed: onConfirmDetails,
-                      icon: const Icon(
-                        Icons.check_circle_outline_rounded,
-                        size: 18,
+                    child: Container(
+                      height: 46,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: updatingSummary
+                              ? const [Color(0xFF9CA3AF), Color(0xFF6B7280)]
+                              : const [_kOrange, _kOrangeDeep],
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: updatingSummary
+                            ? const []
+                            : [
+                                BoxShadow(
+                                  color: _kOrange.withValues(alpha: 0.28),
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 5),
+                                ),
+                              ],
                       ),
-                      label: const Text(
-                        'Update Summary',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _kInk2,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                      child: FilledButton.icon(
+                        onPressed: updatingSummary ? null : onConfirmDetails,
+                        icon: updatingSummary
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.check_circle_outline_rounded,
+                                size: 18,
+                              ),
+                        label: Text(
+                          updatingSummary ? 'Updating...' : 'Update Summary',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.transparent,
+                          disabledBackgroundColor: Colors.transparent,
+                          shadowColor: Colors.transparent,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                         ),
                       ),
                     ),
@@ -3093,6 +3210,7 @@ class _GuestCheckoutDetailsSection extends StatelessWidget {
                 ],
               ),
             ],
+          ),
           ),
         ),
       ],
