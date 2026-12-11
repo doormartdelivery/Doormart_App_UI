@@ -751,9 +751,19 @@ class _LoginScreenState extends State<LoginScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 12),
-            const Padding(
-              padding: EdgeInsets.only(left: 6),
-              child: _BrandLogo(),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  const _BrandLogo(),
+                  _CloudSkipButton(
+                    loading: _loading,
+                    onTap: _continueAsGuest,
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 8),
             SizedBox(
@@ -982,25 +992,33 @@ class _LoginScreenState extends State<LoginScreen>
           children: [
             const SizedBox(height: 12),
             SizedBox(
-              height: 178,
+              height: 194,
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
                   Positioned(
                     right: -4,
-                    top: -6,
+                    top: 34,
                     child: _Illustration(
                       asset: _kStoreAsset,
-                      width: 170,
-                      height: 140,
+                      width: 162,
+                      height: 132,
                       fallbackIcon: Icons.storefront_rounded,
                       anim: _floatCtrl,
                     ),
                   ),
                   const Positioned(left: 6, top: 0, child: _BrandLogo()),
+                  Positioned(
+                    right: 2,
+                    top: 0,
+                    child: _CloudSkipButton(
+                      loading: _loading,
+                      onTap: _continueAsGuest,
+                    ),
+                  ),
                   const Positioned(
                     left: 6,
-                    top: 84,
+                    top: 94,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -2026,6 +2044,136 @@ class _GoogleBtn extends StatelessWidget {
       ),
     );
   }
+}
+
+class _CloudSkipButton extends StatefulWidget {
+  const _CloudSkipButton({required this.loading, required this.onTap});
+
+  final bool loading;
+  final VoidCallback onTap;
+
+  @override
+  State<_CloudSkipButton> createState() => _CloudSkipButtonState();
+}
+
+class _CloudSkipButtonState extends State<_CloudSkipButton> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: widget.loading ? null : (_) => setState(() => _down = true),
+      onTapUp: widget.loading
+          ? null
+          : (_) {
+              setState(() => _down = false);
+              HapticFeedback.selectionClick();
+              widget.onTap();
+            },
+      onTapCancel: () => setState(() => _down = false),
+      child: AnimatedScale(
+        scale: _down ? 0.93 : 1.0,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOutCubic,
+        child: SizedBox(
+          width: 104,
+          height: 52,
+          child: CustomPaint(
+            painter: const _CloudPainter(),
+            child: const Padding(
+              padding: EdgeInsets.only(top: 10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    'Skip',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.1,
+                    ),
+                  ),
+                  SizedBox(width: 3),
+                  Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    color: Colors.white,
+                    size: 11,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CloudPainter extends CustomPainter {
+  const _CloudPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    final leftLobe = Path()
+      ..addOval(
+        Rect.fromCircle(center: Offset(w * 0.27, h * 0.56), radius: h * 0.28),
+      );
+    final topLobe = Path()
+      ..addOval(
+        Rect.fromCircle(center: Offset(w * 0.49, h * 0.36), radius: h * 0.33),
+      );
+    final rightLobe = Path()
+      ..addOval(
+        Rect.fromCircle(center: Offset(w * 0.73, h * 0.50), radius: h * 0.27),
+      );
+    final base = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(w * 0.10, h * 0.46, w * 0.80, h * 0.42),
+          Radius.circular(h * 0.21),
+        ),
+      );
+
+    var cloud = Path.combine(PathOperation.union, base, leftLobe);
+    cloud = Path.combine(PathOperation.union, cloud, topLobe);
+    cloud = Path.combine(PathOperation.union, cloud, rightLobe);
+
+    // 3D warm shadow underneath
+    final shadowPaint = Paint()
+      ..color = _kOrangeEdge.withValues(alpha: 0.38)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7);
+    canvas.save();
+    canvas.translate(0, 4);
+    canvas.drawPath(cloud, shadowPaint);
+    canvas.restore();
+
+    // Rich orange shaded gradient fill
+    final fillPaint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Color(0xFFFF9A44),
+          Color(0xFFF26522),
+          Color(0xFFD94412),
+        ],
+      ).createShader(Offset.zero & size);
+    canvas.drawPath(cloud, fillPaint);
+
+    // Subtle luminous highlight border
+    final strokePaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.65)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    canvas.drawPath(cloud, strokePaint);
+  }
+
+  @override
+  bool shouldRepaint(_CloudPainter oldDelegate) => false;
 }
 
 class _GuestBtn extends StatelessWidget {

@@ -10,7 +10,7 @@ class ApiService {
   ApiService({String? baseUrl}) : baseUrl = baseUrl ?? AppConstants.apiBaseUrl;
 
   final String baseUrl;
-  static const Duration _requestTimeout = Duration(seconds: 15);
+  static const Duration _requestTimeout = Duration(seconds: 30);
 
   Future<dynamic> get(
     String path, {
